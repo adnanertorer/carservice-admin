@@ -3,7 +3,7 @@ import type { MobileUserModel } from "./mobile-user-model";
 export type BookingModel = {
   id: string;
   mobileUserId: string;
-  companyId: string;
+  tenantId: string;
   bookingDate: string;
   title: string;
   description: string;

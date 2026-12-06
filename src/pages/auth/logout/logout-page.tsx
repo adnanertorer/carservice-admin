@@ -1,34 +1,32 @@
 import api from "@/core/api/axios";
-import { clearToken } from "@/core/auth/TokenService";
-import { useEffect } from "react";
+import { getSession } from "@/core/auth/TokenService";
+import { useAuth } from "@/core/hooks/useAuth";
+import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { toast } from "react-toastify";
 
 export default function LogoutPage() {
+  const { logout } = useAuth();
   const navigate = useNavigate();
+  const started = useRef(false);
 
-  const handleLogout = async () => {
-    const res = await api.get("user/logout");
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    const sessionId = getSession()?.sessionId;
 
-    if (res?.data.succeeded) {
-      toast.success("Çıkış başarılı!");
-      clearToken();
-      navigate("/login");
-    } else {
-      toast.error("Hatalı çıkış denemesi");
+    async function handleLogout() {
+      try {
+        if (sessionId) await api.get("/user/logout");
+      } finally {
+        if (getSession()?.sessionId === sessionId) {
+          logout();
+          navigate("/login", { replace: true });
+        }
+      }
     }
-  };
 
-  useEffect(()=>{
-    handleLogout();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    void handleLogout().catch(() => {});
+  }, [logout, navigate]);
 
-
-  return (
-    <div className="flex min-h-svh w-full items-center justify-center p-6 md:p-10">
-      <div className="w-full max-w-sm">
-      </div>
-    </div>
-  );
+  return null;
 }

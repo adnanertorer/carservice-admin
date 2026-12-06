@@ -6,7 +6,9 @@ import {
   InputOTPGroup,
   InputOTPSlot,
 } from "@/components/ui/input-otp";
-import api from "@/core/api/axios";
+import { authApi, getApiErrorMessage, tenantRequestConfig } from "@/core/api/axios";
+import { getLastTenantId, isTenantId, normalizeTenantId, rememberTenantId } from "@/core/auth/TokenService";
+import { TenantIdField } from "../../components/tenant-id-field";
 import type { ISingleResponse } from "@/core/api/responses/ISingleResponse";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -14,27 +16,43 @@ import { toast } from "react-toastify";
 
 export function OtpRegisterForm() {
   const [value, setValue] = useState("");
-    const navigate = useNavigate();
+  const [tenantId, setTenantId] = useState(getLastTenantId);
+  const [submitting, setSubmitting] = useState(false);
+  const navigate = useNavigate();
 
-  function handleSubmit() {
-    api.post<ISingleResponse<boolean>>("/user/approve-otpcode", { otpCode: value })
-      .then(response => {
-        if (response.data.succeeded && response.data.data === true) {
-          toast.success("OTP kodu başarıyla onaylandı. Kayıt işleminiz tamamlandı. Artık sisteme giriş yapabilirsiniz.");
-          navigate("/login");
-        }else{
-          toast.error("OTP kodu onaylanamadı. Lütfen tekrar deneyin.");
-          setValue("");
-        }
-      })
-      .catch(error => {
-        console.error("Error submitting OTP:", error);
-      });
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    const tenant = normalizeTenantId(tenantId);
+    if (!isTenantId(tenant)) {
+      toast.error("Geçerli bir firma kimliği girin.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const { data } = await authApi.post<ISingleResponse<boolean>>(
+        "/user/approve-otpcode",
+        { otpCode: value },
+        tenantRequestConfig(tenant),
+      );
+      if (!data.succeeded || !data.data) {
+        toast.error(data.message || "Doğrulama kodu onaylanamadı.");
+        return;
+      }
+
+      rememberTenantId(tenant);
+      toast.success("Doğrulama kodu onaylandı.");
+      navigate("/login");
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Doğrulama kodu onaylanamadı."));
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
-    <>
-    <div className="flex items-center">
+    <form className="grid w-full max-w-sm gap-4 px-4" onSubmit={handleSubmit}>
+        <TenantIdField value={tenantId} onChange={setTenantId} />
         <InputOTP
           maxLength={6}
           value={value}
@@ -49,8 +67,7 @@ export function OtpRegisterForm() {
             <InputOTPSlot index={5} />
           </InputOTPGroup>
         </InputOTP>
-        <Button className="ml-2" onClick={handleSubmit} variant="default">Gönder</Button>
-      </div>
-      </>
+        <Button type="submit" disabled={submitting || value.length !== 6}>Gönder</Button>
+    </form>
   );
 }

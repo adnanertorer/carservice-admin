@@ -1,5 +1,7 @@
+import type { AuthTokens } from "../auth/TokenService";
+
 export interface AuthContextType {
   isAuthenticated: boolean;
-  login: (accessToken: string, refreshToken: string) => void;
+  login: (tokens: AuthTokens) => void;
   logout: () => void;
 }

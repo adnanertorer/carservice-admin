@@ -1,30 +1,39 @@
-import React, { useState, useEffect } from 'react';
-import { getAccessToken, setToken, clearToken } from './TokenService';
-import { AuthContext } from './AuthContext';
+import { useEffect, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { clearToken, getSession, setSession, type AuthTokens } from "./TokenService";
+import { AuthContext } from "./AuthContext";
 
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [sessionId, setSessionId] = useState(() => getSession()?.sessionId);
+  const queryClient = useQueryClient();
 
-export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(!!getAccessToken());
+  useEffect(() => {
+    const syncSession = () => {
+      const nextSessionId = getSession()?.sessionId;
+      if (nextSessionId !== sessionId) {
+        queryClient.clear();
+        window.location.reload();
+      }
+    };
 
-  const login = (accessToken: string, refreshToken: string) => {
-    setToken(accessToken, refreshToken);
-    setIsAuthenticated(true);
+    window.addEventListener("storage", syncSession);
+    return () => window.removeEventListener("storage", syncSession);
+  }, [sessionId, queryClient]);
+
+  const login = (tokens: AuthTokens) => {
+    queryClient.clear();
+    setSessionId(setSession(tokens).sessionId);
   };
 
   const logout = () => {
     clearToken();
-    setIsAuthenticated(false);
+    queryClient.clear();
+    setSessionId(undefined);
   };
 
-  useEffect(() => {
-    setIsAuthenticated(!!getAccessToken());
-  }, []);
-
   return (
-    <AuthContext.Provider value={{ isAuthenticated, login, logout }}>
+    <AuthContext.Provider value={{ isAuthenticated: !!sessionId, login, logout }}>
       {children}
     </AuthContext.Provider>
   );
-};
-
-
+}

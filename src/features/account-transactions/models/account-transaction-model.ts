@@ -1,6 +1,6 @@
 export type AccountTransactionModel = {
   id?: string;
-  companyId: string;
+  tenantId: string;
   accountOwnerId: string;
   transactionType: number;
   customerId: string;
