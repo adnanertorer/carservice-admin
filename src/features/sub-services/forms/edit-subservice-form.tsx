@@ -56,7 +56,7 @@ export function EditSubServiceForm({
       operationDate: state.operationDate || new Date(),
       mainServiceId: state.mainServiceId || "",
       discount: state.discount || 0,
-      employeeId: state.employeeId || undefined,
+      employeeId: state.employeeId || null,
       id: state.id,
       material: state.material || "",
       materialBrand: state.materialBrand || "",
@@ -268,10 +268,8 @@ export function EditSubServiceForm({
               <FormItem>
                 <FormLabel>Personel</FormLabel>
                 <Select
-                  onValueChange={(val) => field.onChange(val)}
-                  defaultValue={
-                    state.employeeId !== undefined ? String(state.employeeId) : undefined
-                  }
+                  onValueChange={(value) => field.onChange(value === "company-representative" ? null : value)}
+                  value={field.value || "company-representative"}
                 >
                   <FormControl>
                     <SelectTrigger>
@@ -279,9 +277,13 @@ export function EditSubServiceForm({
                     </SelectTrigger>
                   </FormControl>
                   <SelectContent>
+                    <SelectItem value="company-representative">Şirket yetkilisi</SelectItem>
+                    {state.employeeId && !employees.some((employee) => employee.id === state.employeeId) && (
+                      <SelectItem value={state.employeeId}>{[state.employee?.name, state.employee?.surname].filter(Boolean).join(" ") || "Kayıtlı personel"}</SelectItem>
+                    )}
                     {employees.map((val) => {
                       return (
-                        <SelectItem value={val.id}>
+                        <SelectItem key={val.id} value={val.id}>
                           {val.name} {val.surname}
                         </SelectItem>
                       );

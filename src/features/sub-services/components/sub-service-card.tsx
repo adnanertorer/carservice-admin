@@ -35,7 +35,7 @@ export function SubServiceCard({
               </p>
               <Label>Personel</Label>
               <p className="text-xs text-muted-foreground mb-2">
-                {subService.employee?.name} {subService.employee?.surname}
+                {subService.companyRepresentativeName || [subService.employee?.name, subService.employee?.surname].filter(Boolean).join(" ")}
               </p>
               <Label>İşlem Tarihi</Label>
               <p className="text-xs text-muted-foreground mb-2">

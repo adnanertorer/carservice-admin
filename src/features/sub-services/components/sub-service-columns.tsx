@@ -17,7 +17,7 @@ export const SubServiceColumns = (
     header: "Personel",
     cell: ({ row }) => (
       <div className="capitalize">
-        {row.original.employee?.name} {row.original.employee?.surname}
+        {row.original.companyRepresentativeName || [row.original.employee?.name, row.original.employee?.surname].filter(Boolean).join(" ")}
       </div>
     ),
   },

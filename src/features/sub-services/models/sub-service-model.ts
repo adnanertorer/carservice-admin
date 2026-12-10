@@ -6,7 +6,8 @@ export type SubServiceModel = {
     id?: string;
     mainServiceId: string;
     operation: string;
-    employeeId?: string;
+    employeeId?: string | null;
+    companyRepresentativeName?: string | null;
     operationDate: Date;
     description?: string;
     material?: string;

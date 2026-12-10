@@ -56,7 +56,7 @@ export function CreateSubServiceForm({
       operationDate: new Date(),
       mainServiceId: mainServiceId || "",
       discount: 0,
-      employeeId: undefined,
+      employeeId: null,
       id: "",
       material: "",
       materialBrand: "",
@@ -268,10 +268,8 @@ export function CreateSubServiceForm({
               <FormItem>
                 <FormLabel>Personel</FormLabel>
                 <Select
-                  onValueChange={(val) => field.onChange(val)}
-                  defaultValue={
-                    field.value !== undefined ? String(field.value) : undefined
-                  }
+                  onValueChange={(value) => field.onChange(value === "company-representative" ? null : value)}
+                  value={field.value || "company-representative"}
                 >
                   <FormControl>
                     <SelectTrigger>
@@ -279,9 +277,10 @@ export function CreateSubServiceForm({
                     </SelectTrigger>
                   </FormControl>
                   <SelectContent>
+                    <SelectItem value="company-representative">Şirket yetkilisi</SelectItem>
                     {employees.map((val) => {
                       return (
-                        <SelectItem value={val.id}>
+                        <SelectItem key={val.id} value={val.id}>
                           {val.name} {val.surname}
                         </SelectItem>
                       );
