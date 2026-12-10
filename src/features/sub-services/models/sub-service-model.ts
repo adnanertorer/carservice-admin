@@ -15,6 +15,10 @@ export type SubServiceModel = {
     supplierId?: string;
     discount?: number;
     materialCost?: number;
+    stockItemId?: string | null;
+    stockQuantity?: number | null;
+    stockUnit?: string | null;
+    stockSaleUnitPrice?: number | null;
     cost: number;
     employee?: EmployeeModel;
     supplier?: SupplierModel;
