@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   flexRender,
   getCoreRowModel,
@@ -37,6 +38,7 @@ import { SubServiceCard } from "@/features/sub-services/components/sub-service-c
 export function SubServicePage() {
   const data: SubServiceModel[] = [];
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const { id } = useParams<{ id: string }>(); //url den id yi al
 
@@ -95,7 +97,7 @@ export function SubServicePage() {
 
   useEffect(() => {
     getTotals();
-  }, [getTotals, id]);
+  }, [getTotals, id, queryClient]);
 
   useEffect(() => {
     if (!id) {
@@ -122,9 +124,10 @@ export function SubServicePage() {
     );
     if (res.data.succeeded && res.data.data?.items) {
       setSubServices(res.data.data?.items);
+      void queryClient.invalidateQueries({ queryKey: ["stock", "items"] });
       getTotals();
     }
-  }, [getTotals, id]);
+  }, [getTotals, id, queryClient]);
 
   const approveService = async () => {
     if (mainService) {

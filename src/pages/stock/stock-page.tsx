@@ -10,6 +10,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
+import { StockPurchaseDialog } from "./stock-purchase-dialog";
+
 type Category = { id: string; name: string };
 type Item = {
   id: string;
@@ -20,6 +22,7 @@ type Item = {
   unit: string;
   quantity: number;
   version: number;
+  tracksPackages: boolean;
   supplierId: string | null;
   supplierName: string | null;
   purchaseUnitPrice: number | null;
@@ -39,6 +42,7 @@ export function StockPage() {
   const [term, setTerm] = useState("");
   const [page, setPage] = useState(1);
   const [itemEditor, setItemEditor] = useState<Item | "new" | null>(null);
+  const [purchaseItem, setPurchaseItem] = useState<Item | null>(null);
   const [categoryEditor, setCategoryEditor] = useState<Category | "new" | null>(null);
 
   const categories = useQuery({
@@ -124,12 +128,15 @@ export function StockPage() {
                       <TableCell>{item.supplierName || "—"}</TableCell>
                       <TableCell className="text-right whitespace-nowrap tabular-nums">{quantityFormat.format(item.quantity)} {item.unit}</TableCell>
                       <TableCell className="text-right whitespace-nowrap tabular-nums">
-                        {item.purchaseUnitPrice == null ? "—" : money.format(item.purchaseUnitPrice)}
+                        {item.tracksPackages ? "Paket alımları" : item.purchaseUnitPrice == null ? "—" : money.format(item.purchaseUnitPrice)}
                       </TableCell>
                       <TableCell className="text-right whitespace-nowrap tabular-nums">
                         {item.isSellable && item.saleUnitPrice != null ? money.format(item.saleUnitPrice) : "Satışa kapalı"}
                       </TableCell>
                       <TableCell className="text-right">
+                        {item.unit === "litre" && (
+                          <Button variant="outline" size="sm" onClick={() => setPurchaseItem(item)}>Paket alımı</Button>
+                        )}
                         <Button variant="ghost" size="icon" aria-label={item.name + " kaydını düzenle"}
                           onClick={() => setItemEditor(item)}><IconPencil /></Button>
                       </TableCell>
@@ -149,6 +156,7 @@ export function StockPage() {
         </CardContent>
       </Card>
       {categoryEditor && <CategoryEditor category={categoryEditor === "new" ? null : categoryEditor} onClose={() => setCategoryEditor(null)} />}
+      {purchaseItem && <StockPurchaseDialog product={purchaseItem} onClose={() => setPurchaseItem(null)} />}
       {itemEditor && <ItemEditor item={itemEditor === "new" ? null : itemEditor}
         categories={categoryList} initialCategory={filter} onClose={() => setItemEditor(null)} />}
     </section>
@@ -215,10 +223,11 @@ function ItemEditor({ item, categories, initialCategory, onClose }: {
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
+    const purchase = data.get("purchaseUnitPrice");
     save.mutate({
       categoryId: data.get("categoryId"), name: data.get("name"), code: data.get("code"),
-      brand: data.get("brand"), unit, quantity: Number(data.get("quantity")), version: item?.version,
-      supplierId, purchaseUnitPrice: Number(data.get("purchaseUnitPrice")),
+      brand: data.get("brand"), unit, quantity: item?.tracksPackages ? item.quantity : Number(data.get("quantity")), version: item?.version,
+      supplierId, purchaseUnitPrice: item?.tracksPackages ? item.purchaseUnitPrice : purchase ? Number(purchase) : null,
       isSellable, saleUnitPrice: isSellable ? Number(data.get("saleUnitPrice")) : null,
     });
   }
@@ -264,21 +273,23 @@ function ItemEditor({ item, categories, initialCategory, onClose }: {
             </div>
             <div className="space-y-2">
               <Label htmlFor="stock-item-quantity">Eldeki miktar</Label>
-              <Input id="stock-item-quantity" name="quantity" type="number" required min={0}
+              <Input id="stock-item-quantity" name="quantity" type="number" required min={0} readOnly={item?.tracksPackages}
                 step={unit === "adet" || unit === "takım" ? 1 : 0.001} defaultValue={item?.quantity ?? 0} />
             </div>
             <div className="space-y-2">
               <Label htmlFor="stock-item-unit">Birim</Label>
-              <select id="stock-item-unit" className={selectClass} value={unit} onChange={(event) => setUnit(event.currentTarget.value)}>
+              <select id="stock-item-unit" className={selectClass} value={unit} disabled={item?.tracksPackages} onChange={(event) => setUnit(event.currentTarget.value)}>
                 {units.map((entry) => <option key={entry} value={entry}>{entry}</option>)}
               </select>
             </div>
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="stock-item-purchase">Birim alış fiyatı (₺ / {unit})</Label>
-            <Input id="stock-item-purchase" name="purchaseUnitPrice" type="number" required min={0}
-              step={0.01} defaultValue={item?.purchaseUnitPrice ?? undefined} />
-          </div>
+          {!item?.tracksPackages && (
+            <div className="space-y-2">
+              <Label htmlFor="stock-item-purchase">Birim alış fiyatı (₺ / {unit})</Label>
+              <Input id="stock-item-purchase" name="purchaseUnitPrice" type="number" required={unit !== "litre"} min={0}
+                step={0.01} defaultValue={item?.purchaseUnitPrice ?? undefined} />
+            </div>
+          )}
           <label className="flex items-center gap-2 text-sm font-medium">
             <input type="checkbox" checked={isSellable} onChange={(event) => setIsSellable(event.currentTarget.checked)} />
             Satış yapılabilir

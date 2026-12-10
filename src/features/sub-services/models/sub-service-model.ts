@@ -19,6 +19,8 @@ export type SubServiceModel = {
     stockQuantity?: number | null;
     stockUnit?: string | null;
     stockSaleUnitPrice?: number | null;
+    stockPurchaseCost?: number | null;
+    deductExistingStock?: boolean;
     cost: number;
     employee?: EmployeeModel;
     supplier?: SupplierModel;

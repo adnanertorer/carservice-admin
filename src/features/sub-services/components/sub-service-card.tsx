@@ -63,6 +63,14 @@ export function SubServiceCard({
               <p className="text-xs text-muted-foreground mb-2">
                 {subService.materialCost}
               </p>
+              {subService.stockPurchaseCost != null && (
+                <>
+                  <Label>Alış maliyeti</Label>
+                  <p className="text-xs text-muted-foreground mb-2">
+                    {subService.stockPurchaseCost.toLocaleString("tr-TR", { style: "currency", currency: "TRY" })}
+                  </p>
+                </>
+              )}
               <Label>İndirim</Label>
               <p className="text-xs text-muted-foreground mb-2">
                 {subService.discount}

@@ -53,6 +53,9 @@ export function EditSubServiceForm({
           unitPrice: state.stockSaleUnitPrice, quantity: String(state.stockQuantity ?? 1) }
       : null);
   const [stockError, setStockError] = useState<string>();
+  const [deductExistingStock, setDeductExistingStock] = useState(false);
+  const canDeductExistingStock = !!stockMaterial && stockMaterial.id === state.stockItemId &&
+    stockMaterial.unit !== "litre" && state.stockPurchaseCost == null;
 
   const form = useForm<z.infer<typeof subServiceSchema>>({
     resolver: zodResolver(subServiceSchema),
@@ -104,6 +107,7 @@ export function EditSubServiceForm({
       ...form.getValues(),
       stockItemId: stockMaterial?.id ?? manualMaterialId,
       stockQuantity: stockMaterial ? Number(stockMaterial.quantity) : undefined,
+      deductExistingStock: canDeductExistingStock && deductExistingStock,
     } as SubServiceModel);
   };
 
@@ -306,6 +310,15 @@ export function EditSubServiceForm({
             setStockError(undefined);
             setStockMaterial(material);
           }} />
+          {canDeductExistingStock && (
+            <label className="flex items-start gap-2 text-sm">
+              <input className="mt-1" type="checkbox" checked={deductExistingStock}
+                onChange={(event) => setDeductExistingStock(event.currentTarget.checked)} />
+              <span>Bu kullanımı stoktan düş
+                <span className="block text-muted-foreground">Miktarı daha önce elle düşmediyseniz işaretleyin.</span>
+              </span>
+            </label>
+          )}
           {!stockMaterial && (
             <div className="space-y-8">
               <PartsCatalogPicker

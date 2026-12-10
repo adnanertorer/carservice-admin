@@ -60,7 +60,14 @@ export const SubServiceColumns = (
   {
     accessorKey: "materialCost",
     header: "Malzeme Maliyeti",
-    cell: ({ row }) => row.getValue("materialCost"),
+    cell: ({ row }) => (
+      <div>
+        {row.original.materialCost}
+        {row.original.stockPurchaseCost != null && (
+          <p className="text-xs text-muted-foreground">Alış maliyeti {row.original.stockPurchaseCost.toLocaleString("tr-TR", { style: "currency", currency: "TRY" })}</p>
+        )}
+      </div>
+    ),
   },
   {
     accessorKey: "discount",
