@@ -155,8 +155,8 @@ export function SubServicePage() {
     () =>
       SubServiceColumns(fetchSubServices, (item) => {
         setSelectedForDelete(item);
-      }),
-    [fetchSubServices]
+      }, mainService?.mainServiceStatus),
+    [fetchSubServices, mainService?.mainServiceStatus]
   );
 
   useEffect(() => {
@@ -253,6 +253,7 @@ export function SubServicePage() {
           <div className="space-y-3">
             {subServices.map((subService) => (
               <SubServiceCard
+                mainServiceStatus={mainService?.mainServiceStatus}
                 onSubServiceUpdated={fetchSubServices}
                 onDeleteRequest={(item) => {
                   setSelectedForDelete(item);

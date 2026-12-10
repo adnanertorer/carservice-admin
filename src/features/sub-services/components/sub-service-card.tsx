@@ -1,21 +1,20 @@
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import {
-  IconRowRemove,
-} from "@tabler/icons-react";
 import type { SubServiceModel } from "../models/sub-service-model";
-import { EditSubServiceDrawer } from "./edit-subservice-drawer";
+import { SubServiceActions } from "./sub-service-actions";
 
 interface SubServiceCardProps {
   onSubServiceUpdated?: () => Promise<void>;
   onDeleteRequest?: (item: SubServiceModel) => void;
   subService: SubServiceModel;
+  mainServiceStatus?: number;
 }
 
 export function SubServiceCard({
   onSubServiceUpdated,
   onDeleteRequest,
   subService,
+  mainServiceStatus,
 }: SubServiceCardProps) {
   return (
     <Card className="w-full mb-3">
@@ -82,20 +81,8 @@ export function SubServiceCard({
             </div>
           </div>
 
-          <div className="flex items-center gap-6 float-right">
-            {subService.mainService?.mainServiceStatus === 0 && (
-              <>
-                <EditSubServiceDrawer
-                  state={subService}
-                  onSubServiceUpdated={onSubServiceUpdated}
-                ></EditSubServiceDrawer>
-                <IconRowRemove
-                  onClick={() => onDeleteRequest?.(subService)}
-                ></IconRowRemove>
-              </>
-            )}
-            <></>
-          </div>
+          <SubServiceActions subService={subService} mainServiceStatus={mainServiceStatus}
+            onSubServiceUpdated={onSubServiceUpdated} onDeleteRequest={onDeleteRequest} />
         </div>
       </CardContent>
     </Card>

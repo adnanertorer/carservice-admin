@@ -1,16 +1,25 @@
 import type { ColumnDef } from "@tanstack/react-table";
-import { IconRowRemove } from "@tabler/icons-react";
 import type { SubServiceModel } from "../models/sub-service-model";
-import { EditSubServiceDrawer } from "./edit-subservice-drawer";
+import { SubServiceActions } from "./sub-service-actions";
 
 export const SubServiceColumns = (
   onSubServiceUpdated?: () => Promise<void>,
-  onDeleteRequest?: (item: SubServiceModel) => void
+  onDeleteRequest?: (item: SubServiceModel) => void,
+  mainServiceStatus?: number
 ): ColumnDef<SubServiceModel>[] => [
   {
     accessorKey: "operation",
     header: "İşlem",
     cell: ({ row }) => row.getValue("operation"),
+  },
+  {
+    id: "actions",
+    header: "İşlemler",
+    enableHiding: false,
+    cell: ({ row }) => (
+      <SubServiceActions subService={row.original} mainServiceStatus={mainServiceStatus}
+        onSubServiceUpdated={onSubServiceUpdated} onDeleteRequest={onDeleteRequest} />
+    ),
   },
   {
     accessorKey: "employee.name",
@@ -78,26 +87,5 @@ export const SubServiceColumns = (
     accessorKey: "cost",
     header: "Maliyet",
     cell: ({ row }) => row.getValue("cost"),
-  },
-  {
-    id: "actions",
-    enableHiding: false,
-    cell: ({ row }) => {
-      const subService = row.original;
-      return (
-        <div className="flex items-center gap-6">
-          {subService.mainService?.mainServiceStatus === 0 && (
-          <>
-          <EditSubServiceDrawer
-            state={subService}
-            onSubServiceUpdated={onSubServiceUpdated}
-          ></EditSubServiceDrawer>
-          <IconRowRemove
-            onClick={() => onDeleteRequest?.(subService)}
-          ></IconRowRemove>
-          </>)}<></>
-        </div>
-      );
-    },
   },
 ];
