@@ -11,7 +11,7 @@ export const mainServiceSchema = z.object({
   cost: z.number().positive({
     message: "Maliyet pozitif bir sayı olmalıdır.",
   }).optional(),
-  serviceDate: z.date({
+  serviceDate: z.iso.date({
     message: "Servis tarihi geçerli bir tarih olmalıdır.",
   }),
   mainServiceStatus: z.number().int().min(0, {

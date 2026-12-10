@@ -11,7 +11,7 @@ import {
 import type { ISingleResponse } from "./responses/ISingleResponse";
 
 const baseURL = import.meta.env.VITE_API_BASE_URL ||
-  (import.meta.env.DEV ? "http://localhost:7290/api" : "https://api.fixybear.com/api");
+  (import.meta.env.DEV ? "http://localhost:7290/api" : "http://localhost:7290/api");
 
 const api = axios.create({ baseURL });
 export const authApi = axios.create({ baseURL });

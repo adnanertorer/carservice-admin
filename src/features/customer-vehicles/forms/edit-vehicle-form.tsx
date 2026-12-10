@@ -24,6 +24,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { CustomerVehicleModel } from "../models/customer-vehicle-model";
+import { VehicleCatalogFields } from "./vehicle-catalog-fields";
 import { customerVehicleSchema } from "../schemas/customer-vehicle-schema";
 import { useParams } from "react-router-dom";
 import type { IEditVehicleProps } from "../props/edit-vehicle-props";
@@ -69,32 +70,7 @@ export function EditVehicleForm({
     <div className={cn("flex flex-col gap-6", className)} {...props}>
       <Form {...form}>
         <form className="space-y-8" onSubmit={handleSubmit}>
-          <FormField
-            control={form.control}
-            name="brand"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Marka</FormLabel>
-                <FormControl>
-                  <Input {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <FormField
-            control={form.control}
-            name="model"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Model</FormLabel>
-                <FormControl>
-                  <Input {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
+          <VehicleCatalogFields control={form.control} />
           <FormField
             control={form.control}
             name="year"

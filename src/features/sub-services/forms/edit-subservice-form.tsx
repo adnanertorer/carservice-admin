@@ -31,6 +31,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { PartsCatalogPicker } from "./parts-catalog-picker";
 import { subServiceSchema } from "../schemas/sub-service-schema";
 import type { SubServiceModel } from "../models/sub-service-model";
 import type { EmployeeModel } from "@/features/employees/models/employee-model";
@@ -303,6 +304,13 @@ export function EditSubServiceForm({
                 <FormMessage />
               </FormItem>
             )}
+          />
+          <PartsCatalogPicker
+            mainServiceId={state.mainServiceId}
+            onSelect={(part) => {
+              form.setValue("material", part.name ? `${part.name} · ${part.articleNumber}`.slice(0, 250) : part.articleNumber.slice(0, 250), { shouldDirty: true });
+              form.setValue("materialBrand", (part.brand ?? "").slice(0, 250), { shouldDirty: true });
+            }}
           />
           <FormField
             control={form.control}
