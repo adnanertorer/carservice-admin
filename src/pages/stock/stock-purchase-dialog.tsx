@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import api, { getApiErrorMessage } from "@/core/api/axios";
@@ -13,10 +13,15 @@ type Purchase = {
   packagePrice: number; remainingLitres: number; openingBalance: boolean; receivedAt: string;
   unit: string; cashAccountName?: string; paidAmount?: number | null;
 };
+type Invoice = {
+  number: string; date: string; supplierInvoiceNumber?: string; supplierName: string; itemName: string;
+  unit: string; packageQuantity: number; packageCount: number; packagePrice: number; quantity: number; total: number;
+};
 const money = new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY" });
 const qty = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 3 });
 const date = new Intl.DateTimeFormat("tr-TR", { dateStyle: "medium", timeZone: "Europe/Istanbul" });
 const selectClass = "h-9 w-full rounded-md border border-input bg-background px-3 text-sm";
+const businessDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Istanbul" });
 
 function requestId() {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -37,6 +42,8 @@ export function StockPurchaseDialog({ product, onClose }: {
   const [amount, setAmount] = useState(isPack ? "5" : "1");
   const [price, setPrice] = useState("");
   const [supplierId, setSupplierId] = useState(product.supplierId ?? "");
+  const [payment, setPayment] = useState<Purchase>();
+  const [invoiceId, setInvoiceId] = useState<string>();
   const url = "/stock/items/" + product.id + "/purchases";
   const historyKey = ["stock", "purchases", product.id];
   const suppliers = useQuery({
@@ -54,14 +61,16 @@ export function StockPurchaseDialog({ product, onClose }: {
   const save = useMutation({
     mutationFn: (data: FormData) => api.post(url, { requestId: id, supplierId, packageLitres: amount,
       packageCount: Number(count), packagePrice: price, cashAccountId: data.get("cashAccountId") || "00000000-0000-0000-0000-000000000000",
-      description: data.get("description") }),
+      description: data.get("description"), invoiceDate: data.get("invoiceDate"),
+      supplierInvoiceNumber: data.get("supplierInvoiceNumber") }),
     onSuccess: async () => {
       await Promise.all([
         client.invalidateQueries({ queryKey: ["stock", "items"] }),
         client.invalidateQueries({ queryKey: ["stock", "activity"] }),
         client.invalidateQueries({ queryKey: ["cash-accounts"] }),
       ]);
-      onClose();
+      await client.invalidateQueries({ queryKey: historyKey });
+      setInvoiceId(id);
     },
   });
   const hasPayment = Number(price) > 0;
@@ -76,6 +85,16 @@ export function StockPurchaseDialog({ product, onClose }: {
       <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader><DialogTitle>Stok alımı</DialogTitle>
           <DialogDescription>{product.name} · Eldeki {qty.format(product.quantity)} {product.unit}</DialogDescription></DialogHeader>
+        {invoiceId ? <PurchaseInvoice purchaseId={invoiceId} onClose={onClose} />
+          : payment ? <HistoricalPurchasePayment purchase={payment} accounts={accounts.data ?? []}
+              onCancel={() => setPayment(undefined)} onSaved={async () => {
+                await Promise.all([
+                  client.invalidateQueries({ queryKey: historyKey }),
+                  client.invalidateQueries({ queryKey: ["stock", "activity"] }),
+                  client.invalidateQueries({ queryKey: ["cash-accounts"] }),
+                ]);
+                setPayment(undefined);
+              }} /> : <>
         <form onSubmit={submit}>
           <fieldset disabled={save.isPending} className="space-y-3">
             <div className="space-y-2"><Label htmlFor="receipt-supplier">Tedarikçi</Label>
@@ -109,6 +128,15 @@ export function StockPurchaseDialog({ product, onClose }: {
             </div>
             <div className="space-y-2"><Label htmlFor="receipt-note">Açıklama (isteğe bağlı)</Label>
               <Input id="receipt-note" name="description" maxLength={250} /></div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-2"><Label htmlFor="invoice-date">Fatura tarihi</Label>
+                <Input id="invoice-date" name="invoiceDate" type="date" min="1900-01-01"
+                  max={businessDay.format(new Date())} defaultValue={businessDay.format(new Date())} required />
+              </div>
+              <div className="space-y-2"><Label htmlFor="supplier-invoice-number">Tedarikçi fatura numarası</Label>
+                <Input id="supplier-invoice-number" name="supplierInvoiceNumber" maxLength={100} />
+              </div>
+            </div>
             <p className="text-sm">Stoğa eklenecek {qty.format(Number(amount) * Number(count))} {product.unit}
               {" · "}Toplam ödeme {money.format(Number(price) * Number(count))}</p>
             {!product.tracksPackages && product.quantity > 0 &&
@@ -117,7 +145,7 @@ export function StockPurchaseDialog({ product, onClose }: {
               <p role="alert" className="text-sm text-destructive">Tedarikçi veya kasa listesi yüklenemedi.</p>}
             {save.isError && <p role="alert" className="text-sm text-destructive">{getApiErrorMessage(save.error, "Stok alımı kaydedilemedi.")}</p>}
             <DialogFooter><Button type="submit" disabled={!suppliers.data?.length || (hasPayment && !accounts.data?.length)}>
-              {save.isPending ? "Kaydediliyor…" : "Alımı kaydet"}</Button></DialogFooter>
+              {save.isPending ? "Kaydediliyor…" : "Alımı ve faturayı kaydet"}</Button></DialogFooter>
           </fieldset>
         </form>
         <section className="space-y-2 border-t pt-3">
@@ -136,11 +164,101 @@ export function StockPurchaseDialog({ product, onClose }: {
                   {entry.cashAccountName && " · " + entry.cashAccountName}
                   {" · Kalan "}{qty.format(entry.remainingLitres)} {entry.unit}
                 </p>
+                <div className="mt-1 flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => setInvoiceId(entry.id)}>Faturayı görüntüle</Button>
+                  {entry.paidAmount == null && entry.packagePrice > 0 &&
+                    <Button type="button" variant="outline" size="sm" onClick={() => setPayment(entry)}>Kasaya işle</Button>}
+                </div>
               </li>
             ))}
           </ul>
         </section>
+        </>}
       </DialogContent>
     </Dialog>
   );
+}
+
+function HistoricalPurchasePayment({ purchase, accounts, onCancel, onSaved }: {
+  purchase: Purchase; accounts: NamedItem[]; onCancel: () => void; onSaved: () => Promise<void>;
+}) {
+  const [id] = useState(requestId);
+  const save = useMutation({
+    mutationFn: (data: FormData) => api.post("/stock/purchases/" + purchase.id + "/payment", {
+      requestId: id, cashAccountId: data.get("account"), paymentDate: data.get("date"), description: data.get("description"),
+    }),
+    onSuccess: onSaved,
+  });
+
+  return <form onSubmit={(event) => { event.preventDefault(); if (!save.isPending) save.mutate(new FormData(event.currentTarget)); }}>
+    <fieldset className="space-y-3" disabled={save.isPending}>
+      <h3 className="font-semibold">Alım ödemesini kasaya işle</h3>
+      <p className="text-sm">{purchase.supplierName} · {money.format(purchase.packagePrice * purchase.packageCount)} kasa çıkışı</p>
+      <p className="text-sm text-muted-foreground">Açılış bakiyesine dahil edilmemiş ödemeleri kaydedin.</p>
+      <div className="space-y-2"><Label htmlFor="historical-purchase-account">Ödeme kasası</Label>
+        <select id="historical-purchase-account" name="account" className={selectClass} required>
+          <option value="">Kasa seçin</option>
+          {accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
+        </select>
+        {accounts.length === 0 && <Link to="/cash-accounts" className="text-sm underline">Kasa tanımla</Link>}
+      </div>
+      <div className="space-y-2"><Label htmlFor="historical-purchase-date">Ödeme tarihi</Label>
+        <Input id="historical-purchase-date" name="date" type="date" min="1900-01-01"
+          max={businessDay.format(new Date())} defaultValue={businessDay.format(new Date(purchase.receivedAt))} required />
+      </div>
+      <div className="space-y-2"><Label htmlFor="historical-purchase-note">Açıklama</Label>
+        <Input id="historical-purchase-note" name="description" maxLength={250} />
+      </div>
+      {save.isError && <p role="alert" className="text-sm text-destructive">{getApiErrorMessage(save.error, "Alım ödemesi kaydedilemedi.")}</p>}
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onCancel}>Geri</Button>
+        <Button type="submit" disabled={!accounts.length}>{save.isPending ? "Kaydediliyor…" : "Kasa çıkışını onayla"}</Button>
+      </DialogFooter>
+    </fieldset>
+  </form>;
+}
+
+function PurchaseInvoice({ purchaseId, onClose }: { purchaseId: string; onClose: () => void }) {
+  const content = useRef<HTMLElement>(null);
+  const [printError, setPrintError] = useState(false);
+  const invoice = useQuery({
+    queryKey: ["stock", "invoice", purchaseId],
+    queryFn: async ({ signal }) => (await api.get<Invoice>("/stock/purchases/" + purchaseId + "/invoice", { signal })).data,
+  });
+
+  function printInvoice() {
+    if (!content.current) return;
+    const page = window.open("", "_blank", "popup");
+    setPrintError(!page);
+    if (!page) return;
+    page.opener = null;
+    page.document.title = "Mal alım faturası";
+    page.document.body.append(page.document.importNode(content.current, true));
+    page.focus();
+    page.print();
+  }
+
+  const document = invoice.data;
+  return <div className="space-y-3">
+    {invoice.isPending && <p role="status">Fatura yükleniyor…</p>}
+    {invoice.isError && <p role="alert" className="text-sm text-destructive">{getApiErrorMessage(invoice.error, "Fatura yüklenemedi.")}</p>}
+    {document && <article ref={content} className="space-y-3 rounded-md border p-4">
+      <h3 className="font-semibold">Mal alım faturası</h3>
+      <p>Belge numarası {document.number}</p>
+      <p>Fatura tarihi {date.format(new Date(document.date + "T12:00:00Z"))}</p>
+      <p>Tedarikçi {document.supplierName}</p>
+      {document.supplierInvoiceNumber && <p>Tedarikçi fatura numarası {document.supplierInvoiceNumber}</p>}
+      <div className="border-t pt-2">
+        <p>{document.itemName} · {qty.format(document.quantity)} {document.unit}</p>
+        {document.unit === "litre" && <p>{document.packageCount} kutu × {qty.format(document.packageQuantity)} L · {money.format(document.packagePrice)} / kutu</p>}
+        <p className="font-semibold">Toplam {money.format(document.total)}</p>
+      </div>
+      <p className="text-sm">Uygulama içi alım belgesi</p>
+    </article>}
+    {printError && <p role="alert" className="text-sm text-destructive">Yazdırmak için açılır pencerelere izin verin.</p>}
+    <DialogFooter>
+      <Button type="button" variant="outline" onClick={onClose}>Kapat</Button>
+      {document && <Button type="button" onClick={printInvoice}>Yazdır</Button>}
+    </DialogFooter>
+  </div>;
 }
