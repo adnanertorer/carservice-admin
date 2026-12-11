@@ -5,6 +5,7 @@ import {
   IconBox,
   IconCamera,
   IconCar,
+  IconCash,
   IconDashboard,
   IconDatabase,
   IconFileAi,
@@ -72,6 +73,11 @@ const data = {
       title: "Servisler",
       url: "/main-services",
       icon: IconSettings,
+    },
+    {
+      title: "Kasalar",
+      url: "/cash-accounts",
+      icon: IconCash,
     },
     {
       title: "Cari Hareketler",

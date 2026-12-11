@@ -12,6 +12,7 @@ import { EmployeePage } from "./pages/employees/employee-page";
 import { CustomerVehiclePage } from "./pages/customer-vehicles/customer-vehicle-page";
 import { MainServicePage } from "./pages/main-services/main-service-page";
 import { SubServicePage } from "./pages/sub-services/sub-service-page";
+import { CashAccountPage } from "./pages/cash-accounts/cash-account-page";
 import { AccountTransactionPage } from "./pages/account-transactions/account-transaction-page";
 import { CustomerDebtPage } from "./pages/customer-debts/customer-debt-page";
 import { CreateCompanyForm } from "./features/auth/company-register/forms/create-company-form";
@@ -53,6 +54,7 @@ function App() {
             <Route path="/main-services" element={<MainServicePage />} />
             <Route path="/main-services/:id/sub-services" element={<SubServicePage />} />
             <Route path="/account-transactions" element={<AccountTransactionPage />} />
+            <Route path="/cash-accounts" element={<CashAccountPage />} />
             <Route path="/customer-transactions/:id" element={<CustomerDebtPage />} />
             <Route path="/bookings" element={<BookingPage />} />
             <Route path="/settings" element={<SettingsPage />} />
