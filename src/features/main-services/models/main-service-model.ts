@@ -5,7 +5,7 @@ export type MainServiceModel = {
   description?: string;
   cost: number;
   vehicleId: string;
-  serviceDate: Date;
+  serviceDate: Date | string;
   mainServiceStatus: number;
   kilometer?: number;
 

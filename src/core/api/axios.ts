@@ -1,148 +1,126 @@
-import axios, { AxiosError } from "axios";
+import axios, { CanceledError, type InternalAxiosRequestConfig } from "axios";
 import { toast } from "react-toastify";
 import {
   clearToken,
-  getAccessToken,
-  getRefreshToken,
-  setToken,
+  getSession,
+  normalizeTenantId,
+  setSession,
+  type AuthSession,
+  type AuthTokens,
 } from "../auth/TokenService";
+import type { ISingleResponse } from "./responses/ISingleResponse";
 
-//const { apiUrl } = getApiConfig();
+const baseURL = import.meta.env.VITE_API_BASE_URL ||
+  (import.meta.env.DEV ? "http://localhost:7290/api" : "http://localhost:7290/api");
 
-type ProblemErrorItem = {
-  Property?: string;
-  Errors?: string[];
-  code?: string;
-  name?: string;
-};
+const api = axios.create({ baseURL });
+export const authApi = axios.create({ baseURL });
 
-const api = axios.create({
-  baseURL: "https://api.fixybear.com/api",
-   //baseURL: "http://localhost:7290/api",
+export const tenantRequestConfig = (tenantId: string) => ({
+  headers: { "X-Tenant-Id": normalizeTenantId(tenantId) },
 });
 
-let isRefreshing = false;
-
-type FailedRequest<TError = unknown> = {
-  resolve: (token: string | null) => void;
-  reject: (error: TError) => void;
+type SessionRequest = InternalAxiosRequestConfig & {
+  sessionId?: string;
+  retried?: boolean;
 };
 
-let failedQueue: FailedRequest<AxiosError | Error>[] = [];
+const refreshRequests = new Map<string, Promise<AuthSession>>();
 
-const processQueue = (
-  error: AxiosError | Error | null,
-  token: string | null = null
-) => {
-  failedQueue.forEach((prom) => {
-    if (error) {
-      prom.reject(error);
-    } else {
-      prom.resolve(token);
-    }
-  });
-  failedQueue = [];
-};
+async function refreshSession(session: AuthSession) {
+  const { data } = await authApi.post<ISingleResponse<AuthTokens>>(
+    "/user/refresh",
+    { refreshToken: session.refreshToken },
+    tenantRequestConfig(session.tenantId),
+  );
 
-api.interceptors.request.use(
-  (config) => {
-    const token = getAccessToken();
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => {
-    return Promise.reject(error);
+  const next = data.data;
+  if (!data.succeeded || !next?.token || !next.refreshToken ||
+      next.tenantId?.toLowerCase() !== session.tenantId) {
+    throw new Error("Oturum yenilenemedi.");
   }
-);
+  if (getSession()?.sessionId !== session.sessionId) throw new CanceledError();
+
+  return setSession(next, session.sessionId);
+}
+
+function refreshOnce(session: AuthSession) {
+  const pending = refreshRequests.get(session.sessionId);
+  if (pending) return pending;
+
+  const refresh = refreshSession(session).finally(() => refreshRequests.delete(session.sessionId));
+  refreshRequests.set(session.sessionId, refresh);
+  return refresh;
+}
+
+api.interceptors.request.use((config: SessionRequest) => {
+  const session = getSession();
+  if (config.sessionId && config.sessionId !== session?.sessionId) throw new CanceledError();
+  if (session) {
+    config.sessionId = session.sessionId;
+    config.headers.set("Authorization", `Bearer ${session.token}`);
+  }
+  return config;
+});
 
 api.interceptors.response.use(
-  (res) => res,
-  async (err) => {
-    const originalRequest = err.config;
+  (response) => {
+    const { sessionId } = response.config as SessionRequest;
+    if (sessionId && sessionId !== getSession()?.sessionId) throw new CanceledError();
+    return response;
+  },
+  async (error: unknown) => {
+    if (!axios.isAxiosError(error)) throw error;
 
-    // Token expired ve retry edilmemişse
-    if (err.response?.status === 401 && !originalRequest._retry) {
-      originalRequest._retry = true;
+    const request = error.config as SessionRequest | undefined;
+    const session = getSession();
+    if (request?.sessionId && request.sessionId !== session?.sessionId) throw new CanceledError();
 
-      if (isRefreshing) {
-        return new Promise((resolve, reject) => {
-          failedQueue.push({
-            resolve: (token: string | null) => {
-              originalRequest.headers.Authorization = `Bearer ${token}`;
-              resolve(api(originalRequest));
-            },
-            reject,
-          });
-        });
-      }
-
-      isRefreshing = true;
-
+    if (error.response?.status === 401 && request && !request.retried && session && request.sessionId) {
+      request.retried = true;
       try {
-        const refreshToken = getRefreshToken();
-
-        const response = await axios.post("user/refresh", {
-          refreshToken,
-        });
-
-        const { accessToken, refreshToken: newRefreshToken } = response.data;
-        setToken(accessToken, newRefreshToken);
-        processQueue(null, accessToken);
-
-        originalRequest.headers.Authorization = `Bearer ${accessToken}`;
-        return api(originalRequest);
+        if (request.headers.get("Authorization") === `Bearer ${session.token}`) {
+          await refreshOnce(session);
+        }
       } catch (refreshError) {
-        processQueue(refreshError as AxiosError | Error | null, null);
-        clearToken();
-        window.location.href = "/login";
-        return Promise.reject(refreshError);
-      } finally {
-        isRefreshing = false;
+        if (getSession()?.sessionId === session.sessionId) {
+          clearToken();
+          window.location.replace("/login");
+        }
+        throw refreshError;
       }
-    } else if (err.response?.status === 400) {
-      handle400Error(err.response.data);
-      return Promise.resolve(undefined);
+      return api(request);
     }
 
-    return Promise.reject(err);
-  }
+    if (error.response?.status === 400) {
+      toast.error(getApiErrorMessage(error, "Geçersiz istek. Lütfen bilgilerinizi kontrol edin."));
+    }
+    throw error;
+  },
 );
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function handle400Error(data: any) {
-  if (Array.isArray(data?.Errors)) {
-    (data.Errors as ProblemErrorItem[]).forEach((item) => {
-      (item.Errors ?? []).forEach((msg) => toast.error(`${msg}`));
-    });
-    return;
+export function getApiErrorMessage(error: unknown, fallback: string) {
+  if (!axios.isAxiosError(error)) return fallback;
+
+  const data: unknown = error.response?.data;
+  if (typeof data === "string" && data.trim()) return data;
+  if (typeof data !== "object" || data === null) return fallback;
+
+  const problem = data as { detail?: unknown; errors?: unknown; Errors?: unknown };
+  const errors = problem.errors ?? problem.Errors;
+  if (typeof errors === "object" && errors !== null) {
+    const messages = Object.values(errors).flatMap((entry: unknown) => {
+      if (typeof entry === "string" || Array.isArray(entry)) return entry;
+      if (typeof entry !== "object" || entry === null) return [];
+      const item = entry as { errors?: unknown; Errors?: unknown };
+      const messages = item.errors ?? item.Errors;
+      return Array.isArray(messages) ? messages : [];
+    }).filter((item): item is string => typeof item === "string" && !!item.trim());
+
+    if (messages.length) return messages.join(" ");
   }
 
-  if (Array.isArray(data)) {
-    data.forEach((res: { code: string; name: string }) => {
-      toast.error(`${res.code}: ${res.name}`);
-    });
-  } else if (data?.errors && Array.isArray(data.errors)) {
-    data.errors.forEach((res: { code: string; name: string }) => {
-      toast.error(`${res.code}: ${res.name}`);
-    });
-  } else if (typeof data?.errors === "object" && data.errors !== null) {
-    const entries = Object.entries(data.errors) as [string, string[]][];
-    entries.forEach(([field, messages]) => {
-      messages.forEach((msg) => {
-        toast.error(`${field}: ${msg}`);
-      });
-    });
-    return;
-  } else if (data?.code && data?.name) {
-    toast.error(`${data.code}: ${data.name}`);
-  } else if (data?.detail) {
-    toast.error(data.detail);
-  } else {
-    toast.error("Geçersiz istek. Lütfen bilgilerinizi kontrol edin.");
-    console.error("Unhandled 400 error structure:", data);
-  }
+  return typeof problem.detail === "string" && problem.detail.trim() ? problem.detail : fallback;
 }
 
 export default api;

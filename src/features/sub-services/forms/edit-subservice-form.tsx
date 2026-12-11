@@ -31,10 +31,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { PartsCatalogPicker } from "./parts-catalog-picker";
+import { StockMaterialPicker } from "./stock-material-picker";
+import { manualMaterialId, validStockQuantity, type StockMaterial } from "./stock-material";
 import { subServiceSchema } from "../schemas/sub-service-schema";
 import type { SubServiceModel } from "../models/sub-service-model";
 import type { EmployeeModel } from "@/features/employees/models/employee-model";
-import type { SupplierModel } from "@/features/suppliers/models/supplier-model";
 import type { IEditSubServiceProps } from "../props/edit-sub-service-props";
 
 export function EditSubServiceForm({
@@ -44,8 +46,16 @@ export function EditSubServiceForm({
   ...props
 }: IEditSubServiceProps & Omit<React.ComponentProps<"div">, "onSubmit">) {
   const [employees, setEmployees] = useState<EmployeeModel[]>([]);
-  const [suppliers, setSuppliers] = useState<SupplierModel[]>([]);
   const [open, setOpen] = useState(false);
+  const [stockMaterial, setStockMaterial] = useState<StockMaterial | null>(() =>
+    state.stockItemId && state.stockUnit && state.stockSaleUnitPrice != null
+      ? { id: state.stockItemId, name: state.material ?? "Stok malzemesi", unit: state.stockUnit,
+          unitPrice: state.stockSaleUnitPrice, quantity: String(state.stockQuantity ?? 1) }
+      : null);
+  const [stockError, setStockError] = useState<string>();
+  const [deductExistingStock, setDeductExistingStock] = useState(false);
+  const canDeductExistingStock = !!stockMaterial && stockMaterial.id === state.stockItemId &&
+    stockMaterial.unit !== "litre" && state.stockPurchaseCost == null;
 
   const form = useForm<z.infer<typeof subServiceSchema>>({
     resolver: zodResolver(subServiceSchema),
@@ -55,23 +65,17 @@ export function EditSubServiceForm({
       operationDate: state.operationDate || new Date(),
       mainServiceId: state.mainServiceId || "",
       discount: state.discount || 0,
-      employeeId: state.employeeId || undefined,
+      employeeId: state.employeeId || null,
       id: state.id,
       material: state.material || "",
       materialBrand: state.materialBrand || "",
       operation: state.operation || "",
-      supplierId: state.supplierId || undefined,
       materialCost: state.materialCost || 0, 
     },
   });
 
   const employeeService = useMemo(
     () => new GenericService<EmployeeModel>("employee"),
-    []
-  );
-
-  const supplierService = useMemo(
-    () => new GenericService<SupplierModel>("supplier"),
     []
   );
 
@@ -93,27 +97,18 @@ export function EditSubServiceForm({
     fetchEmployees();
   }, [employeeService]);
 
-  //get suppliers
-  useEffect(() => {
-    async function fetchSuppliers() {
-      const response = await supplierService.getByFilter(
-        undefined,
-        undefined,
-        0,
-        99,
-        "",
-        true
-      );
-      if (response.data?.items) {
-        setSuppliers(response.data.items);
-      }
-    }
-    fetchSuppliers();
-  }, [supplierService]);
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    onSubmit(form.getValues() as SubServiceModel);
+    if (stockMaterial && !validStockQuantity(stockMaterial)) {
+      setStockError("Malzemenin birimine uygun bir miktar girin.");
+      return;
+    }
+    onSubmit({
+      ...form.getValues(),
+      stockItemId: stockMaterial?.id ?? manualMaterialId,
+      stockQuantity: stockMaterial ? Number(stockMaterial.quantity) : undefined,
+      deductExistingStock: canDeductExistingStock && deductExistingStock,
+    } as SubServiceModel);
   };
 
   return (
@@ -267,10 +262,8 @@ export function EditSubServiceForm({
               <FormItem>
                 <FormLabel>Personel</FormLabel>
                 <Select
-                  onValueChange={(val) => field.onChange(val)}
-                  defaultValue={
-                    state.employeeId !== undefined ? String(state.employeeId) : undefined
-                  }
+                  onValueChange={(value) => field.onChange(value === "company-representative" ? null : value)}
+                  value={field.value || "company-representative"}
                 >
                   <FormControl>
                     <SelectTrigger>
@@ -278,9 +271,13 @@ export function EditSubServiceForm({
                     </SelectTrigger>
                   </FormControl>
                   <SelectContent>
+                    <SelectItem value="company-representative">Şirket yetkilisi</SelectItem>
+                    {state.employeeId && !employees.some((employee) => employee.id === state.employeeId) && (
+                      <SelectItem value={state.employeeId}>{[state.employee?.name, state.employee?.surname].filter(Boolean).join(" ") || "Kayıtlı personel"}</SelectItem>
+                    )}
                     {employees.map((val) => {
                       return (
-                        <SelectItem value={val.id}>
+                        <SelectItem key={val.id} value={val.id}>
                           {val.name} {val.surname}
                         </SelectItem>
                       );
@@ -304,76 +301,74 @@ export function EditSubServiceForm({
               </FormItem>
             )}
           />
-          <FormField
-            control={form.control}
-            name="material"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Kullanılan Malzeme</FormLabel>
-                <FormControl>
-                  <Input {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <FormField
-            control={form.control}
-            name="materialBrand"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Kullanılan Malzeme Markası</FormLabel>
-                <FormControl>
-                  <Input {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <FormField
-            control={form.control}
-            name="materialCost"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Kullanılan Malzeme Maliyeti</FormLabel>
-                <FormControl>
-                  <Input type="number" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <FormField
-            control={form.control}
-            name="supplierId"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Tedarikçi</FormLabel>
-                <Select
-                  onValueChange={(val) => field.onChange(val)}
-                  defaultValue={
-                    state.supplierId !== undefined ? String(state.supplierId) : undefined
-                  }
-                >
-                  <FormControl>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Bir tedarikçi seçiniz" />
-                    </SelectTrigger>
-                  </FormControl>
-                  <SelectContent>
-                    {suppliers.map((val) => {
-                      return (
-                        <SelectItem value={val.id.toString()}>
-                          {val.name}
-                        </SelectItem>
-                      );
-                    })}
-                  </SelectContent>
-                </Select>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
+          <StockMaterialPicker value={stockMaterial} error={stockError} onChange={(material) => {
+            if (!material) {
+              form.setValue("material", "");
+              form.setValue("materialBrand", "");
+              form.setValue("materialCost", 0);
+            }
+            setStockError(undefined);
+            setStockMaterial(material);
+          }} />
+          {canDeductExistingStock && (
+            <label className="flex items-start gap-2 text-sm">
+              <input className="mt-1" type="checkbox" checked={deductExistingStock}
+                onChange={(event) => setDeductExistingStock(event.currentTarget.checked)} />
+              <span>Bu kullanımı stoktan düş
+                <span className="block text-muted-foreground">Miktarı daha önce elle düşmediyseniz işaretleyin.</span>
+              </span>
+            </label>
+          )}
+          {!stockMaterial && (
+            <div className="space-y-8">
+              <PartsCatalogPicker
+                mainServiceId={state.mainServiceId}
+                onSelect={(part) => {
+                  form.setValue("material", part.name ? `${part.name} · ${part.articleNumber}`.slice(0, 250) : part.articleNumber.slice(0, 250), { shouldDirty: true });
+                  form.setValue("materialBrand", (part.brand ?? "").slice(0, 250), { shouldDirty: true });
+                }}
+              />
+              <FormField
+                control={form.control}
+                name="material"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Kullanılan Malzeme</FormLabel>
+                    <FormControl>
+                      <Input {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="materialBrand"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Kullanılan Malzeme Markası</FormLabel>
+                    <FormControl>
+                      <Input {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="materialCost"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Kullanılan Malzeme Maliyeti</FormLabel>
+                    <FormControl>
+                      <Input type="number" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
+          )}
           <FormField
             control={form.control}
             name="discount"

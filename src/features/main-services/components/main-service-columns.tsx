@@ -1,3 +1,4 @@
+import { formatServiceDate } from "../service-date";
 import type { ColumnDef } from "@tanstack/react-table";
 import {
   IconListDetails,
@@ -74,16 +75,7 @@ export const MainServiceColumns = (
   {
     accessorKey: "serviceDate",
     header: "Servis Tarihi",
-    cell: ({ row }) => {
-      const dateValue = row.getValue("serviceDate");
-      const date =
-        dateValue instanceof Date ? dateValue : new Date(dateValue as string);
-      return date.toLocaleDateString("tr-TR", {
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-      });
-    },
+    cell: ({ row }) => formatServiceDate(row.original.serviceDate),
   },
   {
     id: "actions",

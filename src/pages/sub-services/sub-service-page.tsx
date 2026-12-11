@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   flexRender,
   getCoreRowModel,
@@ -21,7 +22,7 @@ import { TableHeaders } from "@/components/table-header";
 import { Pagination } from "@/components/pagination";
 import type { SubServiceModel } from "@/features/sub-services/models/sub-service-model";
 import { SubServiceColumns } from "@/features/sub-services/components/sub-service-columns";
-import { useNavigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { CreateSubServiceDrawer } from "@/features/sub-services/components/create-subservice-drawer";
 import api from "@/core/api/axios";
 import type { MainResponse } from "@/core/api/responses/PaginatedResponse";
@@ -32,11 +33,12 @@ import type { ISingleResponse } from "@/core/api/responses/ISingleResponse";
 import { Button } from "@/components/ui/button";
 import { toast } from "react-toastify";
 import { ConfirmDialogShadCn } from "@/core/components/dialogs/alert-dialog";
+import { ServiceCollection } from "./service-collection";
 import { SubServiceCard } from "@/features/sub-services/components/sub-service-card";
 
 export function SubServicePage() {
   const data: SubServiceModel[] = [];
-  const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const { id } = useParams<{ id: string }>(); //url den id yi al
 
@@ -95,7 +97,7 @@ export function SubServicePage() {
 
   useEffect(() => {
     getTotals();
-  }, [getTotals, id]);
+  }, [getTotals, id, queryClient]);
 
   useEffect(() => {
     if (!id) {
@@ -122,13 +124,15 @@ export function SubServicePage() {
     );
     if (res.data.succeeded && res.data.data?.items) {
       setSubServices(res.data.data?.items);
+      void queryClient.invalidateQueries({ queryKey: ["stock"] });
       getTotals();
     }
-  }, [getTotals, id]);
+  }, [getTotals, id, queryClient]);
 
   const approveService = async () => {
     if (mainService) {
       const updatedMainService: MainServiceModel = {
+        ...mainService,
         cost: subTotal?.totalCost ?? 0,
         description: mainService.description,
         id: mainService.id,
@@ -141,7 +145,8 @@ export function SubServicePage() {
         toast.success(
           "İşlemler başarıyla onaylandı. İşlem tutarları güncellendi."
         );
-        navigate("/main-services");
+        setMainService(res.data ?? updatedMainService);
+        await fetchSubServices();
       } else {
         console.error("Failed to approve main service.");
       }
@@ -152,8 +157,8 @@ export function SubServicePage() {
     () =>
       SubServiceColumns(fetchSubServices, (item) => {
         setSelectedForDelete(item);
-      }),
-    [fetchSubServices]
+      }, mainService?.mainServiceStatus),
+    [fetchSubServices, mainService?.mainServiceStatus]
   );
 
   useEffect(() => {
@@ -250,6 +255,7 @@ export function SubServicePage() {
           <div className="space-y-3">
             {subServices.map((subService) => (
               <SubServiceCard
+                mainServiceStatus={mainService?.mainServiceStatus}
                 onSubServiceUpdated={fetchSubServices}
                 onDeleteRequest={(item) => {
                   setSelectedForDelete(item);
@@ -303,6 +309,7 @@ export function SubServicePage() {
           </div>
         </>
       )}
+      {id && mainService?.mainServiceStatus === 2 && <div className="clear-both p-4"><ServiceCollection serviceId={id} /></div>}
       {selectedForDelete && (
         <ConfirmDialogShadCn
           open={open}

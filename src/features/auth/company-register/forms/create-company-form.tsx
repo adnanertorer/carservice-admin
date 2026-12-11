@@ -5,7 +5,8 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import api from "@/core/api/axios";
+import api, { authApi, getApiErrorMessage } from "@/core/api/axios";
+import { isTenantId, rememberTenantId } from "@/core/auth/TokenService";
 import { useNavigate } from "react-router-dom";
 import { CreateCompanyUserSchema } from "../schemas/company-register-schema";
 import type { CityModel } from "@/shared/models/city-model";
@@ -95,20 +96,21 @@ export function CreateCompanyForm({
     },
   });
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    onSubmit(form.getValues() as CreateCompanyUserDto);
-  };
-
   const onSubmit = async (data: CreateCompanyUserDto) => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    api.post<ISingleResponse<any>>("/user/create-company-user", data).then((res) => {
-        if(res.data.succeeded){
-            toast.success("Firma kaydı başarılı!");
-            // navigate to success page or reset form
-           navigate("/opt-approve");
-        }
-    });
+    try {
+      const response = await authApi.post<ISingleResponse<{ tenantId: string }>>("/user/create-company-user", data);
+      const tenantId = response.data.data?.tenantId;
+      if (!response.data.succeeded || !isTenantId(tenantId)) {
+        toast.error(response.data.message || "Firma kimliği alınamadı.");
+        return;
+      }
+
+      rememberTenantId(tenantId);
+      toast.success("Firma kaydı tamamlandı. Giriş ekranındaki firma kimliğini saklayın.");
+      navigate("/login", { replace: true });
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Firma kaydı tamamlanamadı."));
+    }
   };
 
   return (
@@ -118,7 +120,7 @@ export function CreateCompanyForm({
             </div>
         <h3 className="flex flex-col font-bold items-center justify-center rounded-lg mt-2">FixyBear Firma Kayıt Formu</h3>
       <Form {...form}>
-        <form onSubmit={handleSubmit} className="space-y-8">
+        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 p-5">
             <div>
               <h3 className="font-semibold mb-4">

@@ -1,3 +1,4 @@
+import { formatServiceDate } from "../service-date";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import type { NavigateFunction } from "react-router-dom";
@@ -61,9 +62,7 @@ export function MainServiceCard({
               </p>
               <Label>Servis Tarihi</Label>
               <p className="text-xs text-muted-foreground mb-2">
-                {mainService.serviceDate instanceof Date
-                  ? mainService.serviceDate.toLocaleDateString()
-                  : mainService.serviceDate}
+                {formatServiceDate(mainService.serviceDate)}
               </p>
             </div>
           </div>

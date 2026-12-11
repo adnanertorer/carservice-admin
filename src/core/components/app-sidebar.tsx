@@ -2,8 +2,10 @@
 
 import * as React from "react"
 import {
+  IconBox,
   IconCamera,
   IconCar,
+  IconCash,
   IconDashboard,
   IconDatabase,
   IconFileAi,
@@ -53,6 +55,11 @@ const data = {
       icon: IconDashboard,
     },
     {
+      title: "Stok",
+      url: "/stock",
+      icon: IconBox,
+    },
+    {
       title: "Müşteriler",
       url: "/customers",
       icon: IconDashboard,
@@ -66,6 +73,11 @@ const data = {
       title: "Servisler",
       url: "/main-services",
       icon: IconSettings,
+    },
+    {
+      title: "Kasalar",
+      url: "/cash-accounts",
+      icon: IconCash,
     },
     {
       title: "Cari Hareketler",

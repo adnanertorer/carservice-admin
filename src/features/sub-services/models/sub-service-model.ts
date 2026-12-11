@@ -6,7 +6,8 @@ export type SubServiceModel = {
     id?: string;
     mainServiceId: string;
     operation: string;
-    employeeId?: string;
+    employeeId?: string | null;
+    companyRepresentativeName?: string | null;
     operationDate: Date;
     description?: string;
     material?: string;
@@ -14,6 +15,12 @@ export type SubServiceModel = {
     supplierId?: string;
     discount?: number;
     materialCost?: number;
+    stockItemId?: string | null;
+    stockQuantity?: number | null;
+    stockUnit?: string | null;
+    stockSaleUnitPrice?: number | null;
+    stockPurchaseCost?: number | null;
+    deductExistingStock?: boolean;
     cost: number;
     employee?: EmployeeModel;
     supplier?: SupplierModel;

@@ -67,3 +67,14 @@ export default tseslint.config([
   },
 ])
 ```
+
+## Backend ve tenant ayarları
+
+Geliştirme sunucusu varsayılan olarak `http://localhost:7290/api` adresini kullanır.
+Farklı bir backend kullanmak için `.env.example` dosyasındaki `VITE_API_BASE_URL`
+değerini `.env.local` dosyasında ayarlayın. Docker derlemesinde aynı değer
+`--build-arg VITE_API_BASE_URL=...` ile verilebilir.
+
+Girişte firma kimliği olarak backend'in verdiği tenant UUID'sini kullanın.
+Yeni firma kaydından sonra bu kimlik giriş ekranına otomatik doldurulur.
+Terminalde `npm run build` ile üretim derlemesi alınabilir.

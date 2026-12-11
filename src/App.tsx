@@ -6,11 +6,14 @@ import LoginPage from "./pages/auth/login/login-page";
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import { CustomerPage } from "./pages/customers/customer-page";
+import { StockPage } from './pages/stock/stock-page';
+import { StockActivityPage } from "./pages/stock/stock-activity-page";
 import { SupplierPage } from "./pages/suppliers/supplier-page";
 import { EmployeePage } from "./pages/employees/employee-page";
 import { CustomerVehiclePage } from "./pages/customer-vehicles/customer-vehicle-page";
 import { MainServicePage } from "./pages/main-services/main-service-page";
 import { SubServicePage } from "./pages/sub-services/sub-service-page";
+import { CashAccountPage } from "./pages/cash-accounts/cash-account-page";
 import { AccountTransactionPage } from "./pages/account-transactions/account-transaction-page";
 import { CustomerDebtPage } from "./pages/customer-debts/customer-debt-page";
 import { CreateCompanyForm } from "./features/auth/company-register/forms/create-company-form";
@@ -48,9 +51,12 @@ function App() {
             <Route path="/customers" element={<CustomerPage />} />
             <Route path="/customers/:customerId/vehicles" element={<CustomerVehiclePage />} />
             <Route path="/suppliers" element={<SupplierPage />} />
+            <Route path="/stock" element={<StockPage />} />
+            <Route path="/stock/activity" element={<StockActivityPage />} />
             <Route path="/main-services" element={<MainServicePage />} />
             <Route path="/main-services/:id/sub-services" element={<SubServicePage />} />
             <Route path="/account-transactions" element={<AccountTransactionPage />} />
+            <Route path="/cash-accounts" element={<CashAccountPage />} />
             <Route path="/customer-transactions/:id" element={<CustomerDebtPage />} />
             <Route path="/bookings" element={<BookingPage />} />
             <Route path="/settings" element={<SettingsPage />} />

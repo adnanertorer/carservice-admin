@@ -18,7 +18,11 @@ import {
   required,
 } from "@/core/components/tools/validators";
 import { toast } from "react-toastify";
-import api from "@/core/api/axios";
+import { useState } from "react";
+import { authApi, getApiErrorMessage, tenantRequestConfig } from "@/core/api/axios";
+import type { ISingleResponse } from "@/core/api/responses/ISingleResponse";
+import { getLastTenantId, isTenantId, normalizeTenantId, type AuthTokens } from "@/core/auth/TokenService";
+import { TenantIdField } from "../../components/tenant-id-field";
 
 export function LoginForm({
   className,
@@ -26,6 +30,8 @@ export function LoginForm({
 }: React.ComponentProps<"div">) {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const [tenantId, setTenantId] = useState(getLastTenantId);
+  const [submitting, setSubmitting] = useState(false);
 
   const { setFieldValue, validate, getFieldErrors, form } = useFormManager(
     {
@@ -45,29 +51,37 @@ export function LoginForm({
     }
   );
 
-  const handleLogin = async () => {
-    const res = await api.post("user/login", {
-      email: form.email,
-      password: form.password,
-    });
-
-    if (res?.data.succeeded) {
-      const result = res?.data;
-      login(result.data.token, result.data.refreshToken);
-      toast.success("Giriş başarılı!");
-      navigate("/main-reports");
-    } else {
-      toast.error("Hatalı giriş denemesi");
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const tenant = normalizeTenantId(tenantId);
+    if (!isTenantId(tenant)) {
+      toast.error("Geçerli bir firma kimliği girin.");
+      return;
     }
-  };
+    if (!validate()) return;
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+    setSubmitting(true);
+    try {
+      const { data } = await authApi.post<ISingleResponse<AuthTokens>>(
+        "/user/login",
+        { email: form.email, password: form.password },
+        tenantRequestConfig(tenant),
+      );
+      const tokens = data.data;
+      if (!data.succeeded || !tokens?.token || !tokens.refreshToken ||
+          tokens.tenantId?.toLowerCase() !== tenant) {
+        toast.error(data.message || "Giriş yapılamadı.");
+        return;
+      }
 
-    const isFormValid = validate();
-    if (!isFormValid) return;
-
-    await handleLogin();
+      login(tokens);
+      toast.success("Giriş başarılı!");
+      navigate("/main-reports", { replace: true });
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Firma kimliğini, e-posta adresini ve parolanı kontrol et."));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -76,12 +90,13 @@ export function LoginForm({
         <CardHeader>
           <CardTitle>FixyBear</CardTitle>
           <CardDescription>
-            Giriş yapmak için kayıtlı e-posta adresinizi girin
+            Firma kimliğin ve hesabınla giriş yap.
           </CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit}>
             <div className="flex flex-col gap-6">
+              <TenantIdField value={tenantId} onChange={setTenantId} />
               <div className="grid gap-3">
                 <Label htmlFor="email">E-Posta</Label>
                 <Input
@@ -111,8 +126,8 @@ export function LoginForm({
                 />
               </div>
               <div className="flex flex-col gap-3">
-                <Button type="submit" className="w-full">
-                  Giriş
+                <Button type="submit" className="w-full" disabled={submitting}>
+                  {submitting ? "Giriş yapılıyor…" : "Giriş"}
                 </Button>
               </div>
             </div>

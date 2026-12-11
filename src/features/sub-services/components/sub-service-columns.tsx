@@ -1,11 +1,11 @@
 import type { ColumnDef } from "@tanstack/react-table";
-import { IconRowRemove } from "@tabler/icons-react";
 import type { SubServiceModel } from "../models/sub-service-model";
-import { EditSubServiceDrawer } from "./edit-subservice-drawer";
+import { SubServiceActions } from "./sub-service-actions";
 
 export const SubServiceColumns = (
   onSubServiceUpdated?: () => Promise<void>,
-  onDeleteRequest?: (item: SubServiceModel) => void
+  onDeleteRequest?: (item: SubServiceModel) => void,
+  mainServiceStatus?: number
 ): ColumnDef<SubServiceModel>[] => [
   {
     accessorKey: "operation",
@@ -13,11 +13,20 @@ export const SubServiceColumns = (
     cell: ({ row }) => row.getValue("operation"),
   },
   {
+    id: "actions",
+    header: "İşlemler",
+    enableHiding: false,
+    cell: ({ row }) => (
+      <SubServiceActions subService={row.original} mainServiceStatus={mainServiceStatus}
+        onSubServiceUpdated={onSubServiceUpdated} onDeleteRequest={onDeleteRequest} />
+    ),
+  },
+  {
     accessorKey: "employee.name",
     header: "Personel",
     cell: ({ row }) => (
       <div className="capitalize">
-        {row.original.employee?.name} {row.original.employee?.surname}
+        {row.original.companyRepresentativeName || [row.original.employee?.name, row.original.employee?.surname].filter(Boolean).join(" ")}
       </div>
     ),
   },
@@ -60,7 +69,14 @@ export const SubServiceColumns = (
   {
     accessorKey: "materialCost",
     header: "Malzeme Maliyeti",
-    cell: ({ row }) => row.getValue("materialCost"),
+    cell: ({ row }) => (
+      <div>
+        {row.original.materialCost}
+        {row.original.stockPurchaseCost != null && (
+          <p className="text-xs text-muted-foreground">Alış maliyeti {row.original.stockPurchaseCost.toLocaleString("tr-TR", { style: "currency", currency: "TRY" })}</p>
+        )}
+      </div>
+    ),
   },
   {
     accessorKey: "discount",
@@ -71,26 +87,5 @@ export const SubServiceColumns = (
     accessorKey: "cost",
     header: "Maliyet",
     cell: ({ row }) => row.getValue("cost"),
-  },
-  {
-    id: "actions",
-    enableHiding: false,
-    cell: ({ row }) => {
-      const subService = row.original;
-      return (
-        <div className="flex items-center gap-6">
-          {subService.mainService?.mainServiceStatus === 0 && (
-          <>
-          <EditSubServiceDrawer
-            state={subService}
-            onSubServiceUpdated={onSubServiceUpdated}
-          ></EditSubServiceDrawer>
-          <IconRowRemove
-            onClick={() => onDeleteRequest?.(subService)}
-          ></IconRowRemove>
-          </>)}<></>
-        </div>
-      );
-    },
   },
 ];
