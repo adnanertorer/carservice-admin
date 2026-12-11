@@ -5,6 +5,7 @@ export type CustomerVehicleModel = {
     year: number;
     plate: string;
     engine: string;
+    veriApiTypeCode?: string | null;
     fuelTypeId: number;
     serialNumber: string;
 }

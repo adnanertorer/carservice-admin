@@ -22,7 +22,8 @@ export const customerVehicleSchema = z.object({
     }),
   engine: z.string().min(2, {
     message: "En az 2 karakterden oluşmalı",
-  }),
+  }).max(250),
+  veriApiTypeCode: z.string().max(32).optional(),
   fuelTypeId: z.number(),
   serialNumber: z.string().min(2, {
     message: "En az 2 karakterden oluşmalı",
