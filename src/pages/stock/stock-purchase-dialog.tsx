@@ -11,17 +11,36 @@ type NamedItem = { id: string; name: string };
 type Purchase = {
   id: string; supplierName?: string; packageLitres: number; packageCount: number;
   packagePrice: number; remainingLitres: number; openingBalance: boolean; receivedAt: string;
-  unit: string; cashAccountName?: string; paidAmount?: number | null;
+  unit: string; cashAccountName?: string; paidAmount?: number | null; totalAmount: number;
 };
 type Invoice = {
   number: string; date: string; supplierInvoiceNumber?: string; supplierName: string; itemName: string;
   unit: string; packageQuantity: number; packageCount: number; packagePrice: number; quantity: number; total: number;
+  netAmount: number; vatAmount: number; vatRate?: number | null; vatIncluded: boolean;
 };
 const money = new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY" });
 const qty = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 3 });
 const date = new Intl.DateTimeFormat("tr-TR", { dateStyle: "medium", timeZone: "Europe/Istanbul" });
 const selectClass = "h-9 w-full rounded-md border border-input bg-background px-3 text-sm";
 const businessDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Istanbul" });
+
+function purchaseAmounts(price: string, count: string, vatRate: string, included: boolean) {
+  const packages = Number(count);
+  if (!/^\d*(?:\.\d{0,2})?$/.test(price) || !Number.isSafeInteger(packages) || packages < 1) return null;
+  const [major, fraction = ""] = price.split(".");
+  const entered = BigInt(major + fraction.padEnd(2, "0")) * BigInt(packages);
+  const rate = BigInt(vatRate || "0");
+  const divisor = 100n + rate;
+  const net = included ? (entered * 100n + divisor / 2n) / divisor : entered;
+  const vat = included ? entered - net : (entered * rate + 50n) / 100n;
+  return { net, vat, total: net + vat };
+}
+
+function formatCents(cents: bigint) {
+  return money.formatToParts(cents / 100n)
+    .map((part) => part.type === "fraction" ? String(cents % 100n).padStart(2, "0") : part.value)
+    .join("");
+}
 
 function requestId() {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -41,6 +60,8 @@ export function StockPurchaseDialog({ product, onClose }: {
   const [count, setCount] = useState("1");
   const [amount, setAmount] = useState(isPack ? "5" : "1");
   const [price, setPrice] = useState("");
+  const [vatRate, setVatRate] = useState("");
+  const [vatIncluded, setVatIncluded] = useState(false);
   const [supplierId, setSupplierId] = useState(product.supplierId ?? "");
   const [payment, setPayment] = useState<Purchase>();
   const [invoiceId, setInvoiceId] = useState<string>();
@@ -62,7 +83,8 @@ export function StockPurchaseDialog({ product, onClose }: {
     mutationFn: (data: FormData) => api.post(url, { requestId: id, supplierId, packageLitres: amount,
       packageCount: Number(count), packagePrice: price, cashAccountId: data.get("cashAccountId") || "00000000-0000-0000-0000-000000000000",
       description: data.get("description"), invoiceDate: data.get("invoiceDate"),
-      supplierInvoiceNumber: data.get("supplierInvoiceNumber") }),
+      supplierInvoiceNumber: data.get("supplierInvoiceNumber"), vatRate: vatRate ? Number(vatRate) : null,
+      vatIncluded: Boolean(vatRate) && vatIncluded, vatAmount: data.get("vatAmount") || null }),
     onSuccess: async () => {
       await Promise.all([
         client.invalidateQueries({ queryKey: ["stock", "items"] }),
@@ -74,6 +96,7 @@ export function StockPurchaseDialog({ product, onClose }: {
     },
   });
   const hasPayment = Number(price) > 0;
+  const amounts = purchaseAmounts(price, count, vatRate, Boolean(vatRate) && vatIncluded);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -115,9 +138,36 @@ export function StockPurchaseDialog({ product, onClose }: {
               {isPack && <div className="space-y-2"><Label htmlFor="receipt-count">Kutu adedi</Label>
                 <Input id="receipt-count" type="number" min={1} max={1_000_000} step={1} required value={count}
                   onChange={(event) => setCount(event.currentTarget.value)} /></div>}
-              <div className="space-y-2"><Label htmlFor="receipt-price">{isPack ? "Kutu başına alış fiyatı (₺)" : "Toplam alış tutarı (₺)"}</Label>
+              <div className="space-y-2"><Label htmlFor="receipt-price">{isPack ? "Kutu başına alış fiyatı (₺)" : "Alış tutarı (₺)"}</Label>
                 <Input id="receipt-price" type="number" min={0} step={0.01} required value={price}
                   onChange={(event) => setPrice(event.currentTarget.value)} /></div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-2"><Label htmlFor="receipt-vat-rate">KDV oranı</Label>
+                <select id="receipt-vat-rate" className={selectClass} value={vatRate}
+                  onChange={(event) => setVatRate(event.currentTarget.value)}>
+                  <option value="">KDV yok</option>
+                  <option value="1">%1</option>
+                  <option value="10">%10</option>
+                  <option value="20">%20</option>
+                </select>
+              </div>
+              {vatRate && <>
+                <div className="space-y-2"><Label htmlFor="receipt-vat-mode">Girilen fiyat</Label>
+                  <select id="receipt-vat-mode" className={selectClass} value={vatIncluded ? "included" : "excluded"}
+                    onChange={(event) => setVatIncluded(event.currentTarget.value === "included")}>
+                    <option value="excluded">KDV hariç</option>
+                    <option value="included">KDV dahil</option>
+                  </select>
+                </div>
+                <div className="space-y-2 sm:col-span-2"><Label htmlFor="receipt-vat-amount">Faturadaki toplam KDV tutarı (₺)</Label>
+                  <Input id="receipt-vat-amount" name="vatAmount" type="number" min={0} step={0.01}
+                    aria-describedby="receipt-vat-help" />
+                  <p id="receipt-vat-help" className="text-sm text-muted-foreground">
+                    Boş bırakırsan hesaplanan KDV tutarı kullanılır.
+                  </p>
+                </div>
+              </>}
             </div>
             <div className="space-y-2"><Label htmlFor="receipt-cash">Ödeme kasası</Label>
               <select id="receipt-cash" name="cashAccountId" className={selectClass} required={hasPayment} disabled={!hasPayment}>
@@ -137,8 +187,14 @@ export function StockPurchaseDialog({ product, onClose }: {
                 <Input id="supplier-invoice-number" name="supplierInvoiceNumber" maxLength={100} />
               </div>
             </div>
-            <p className="text-sm">Stoğa eklenecek {qty.format(Number(amount) * Number(count))} {product.unit}
-              {" · "}Toplam ödeme {money.format(Number(price) * Number(count))}</p>
+            <p className="text-sm">Stoğa eklenecek {qty.format(Number(amount) * Number(count))} {product.unit}</p>
+            {amounts && <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-sm">
+              {vatRate && <>
+                <dt>KDV matrahı</dt><dd>{formatCents(amounts.net)}</dd>
+                <dt>Hesaplanan KDV (%{vatRate})</dt><dd>{formatCents(amounts.vat)}</dd>
+              </>}
+              <dt className="font-semibold">Toplam ödeme</dt><dd className="font-semibold">{formatCents(amounts.total)}</dd>
+            </dl>}
             {!product.tracksPackages && product.quantity > 0 &&
               <p className="text-sm text-muted-foreground">Mevcut miktar, stok kartındaki alış bilgileriyle başlangıç stoğuna aktarılır.</p>}
             {(suppliers.isError || accounts.isError) &&
@@ -166,7 +222,7 @@ export function StockPurchaseDialog({ product, onClose }: {
                 </p>
                 <div className="mt-1 flex flex-wrap gap-2">
                   <Button type="button" variant="outline" size="sm" onClick={() => setInvoiceId(entry.id)}>Faturayı görüntüle</Button>
-                  {entry.paidAmount == null && entry.packagePrice > 0 &&
+                  {entry.paidAmount == null && entry.totalAmount > 0 &&
                     <Button type="button" variant="outline" size="sm" onClick={() => setPayment(entry)}>Kasaya işle</Button>}
                 </div>
               </li>
@@ -193,7 +249,7 @@ function HistoricalPurchasePayment({ purchase, accounts, onCancel, onSaved }: {
   return <form onSubmit={(event) => { event.preventDefault(); if (!save.isPending) save.mutate(new FormData(event.currentTarget)); }}>
     <fieldset className="space-y-3" disabled={save.isPending}>
       <h3 className="font-semibold">Alım ödemesini kasaya işle</h3>
-      <p className="text-sm">{purchase.supplierName} · {money.format(purchase.packagePrice * purchase.packageCount)} kasa çıkışı</p>
+      <p className="text-sm">{purchase.supplierName} · {money.format(purchase.totalAmount)} kasa çıkışı</p>
       <p className="text-sm text-muted-foreground">Açılış bakiyesine dahil edilmemiş ödemeleri kaydedin.</p>
       <div className="space-y-2"><Label htmlFor="historical-purchase-account">Ödeme kasası</Label>
         <select id="historical-purchase-account" name="account" className={selectClass} required>
@@ -250,8 +306,15 @@ function PurchaseInvoice({ purchaseId, onClose }: { purchaseId: string; onClose:
       {document.supplierInvoiceNumber && <p>Tedarikçi fatura numarası {document.supplierInvoiceNumber}</p>}
       <div className="border-t pt-2">
         <p>{document.itemName} · {qty.format(document.quantity)} {document.unit}</p>
-        {document.unit === "litre" && <p>{document.packageCount} kutu × {qty.format(document.packageQuantity)} L · {money.format(document.packagePrice)} / kutu</p>}
-        <p className="font-semibold">Toplam {money.format(document.total)}</p>
+        {document.unit === "litre" && <p>{document.packageCount} kutu × {qty.format(document.packageQuantity)} L · {money.format(document.packagePrice)} / kutu
+          {document.vatRate != null && (document.vatIncluded ? " (KDV dahil)" : " (KDV hariç)")}</p>}
+        {document.vatRate != null && <>
+          {document.unit !== "litre" && <p>Girilen alış tutarı {money.format(document.packagePrice)}
+            {document.vatIncluded ? " (KDV dahil)" : " (KDV hariç)"}</p>}
+          <p>KDV matrahı {money.format(document.netAmount)}</p>
+          <p>KDV (%{document.vatRate}) {money.format(document.vatAmount)}</p>
+        </>}
+        <p className="font-semibold">Genel toplam {money.format(document.total)}</p>
       </div>
       <p className="text-sm">Uygulama içi alım belgesi</p>
     </article>}
