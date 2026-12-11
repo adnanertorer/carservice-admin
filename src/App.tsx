@@ -7,6 +7,7 @@ import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import { CustomerPage } from "./pages/customers/customer-page";
 import { StockPage } from './pages/stock/stock-page';
+import { StockActivityPage } from "./pages/stock/stock-activity-page";
 import { SupplierPage } from "./pages/suppliers/supplier-page";
 import { EmployeePage } from "./pages/employees/employee-page";
 import { CustomerVehiclePage } from "./pages/customer-vehicles/customer-vehicle-page";
@@ -51,6 +52,7 @@ function App() {
             <Route path="/customers/:customerId/vehicles" element={<CustomerVehiclePage />} />
             <Route path="/suppliers" element={<SupplierPage />} />
             <Route path="/stock" element={<StockPage />} />
+            <Route path="/stock/activity" element={<StockActivityPage />} />
             <Route path="/main-services" element={<MainServicePage />} />
             <Route path="/main-services/:id/sub-services" element={<SubServicePage />} />
             <Route path="/account-transactions" element={<AccountTransactionPage />} />

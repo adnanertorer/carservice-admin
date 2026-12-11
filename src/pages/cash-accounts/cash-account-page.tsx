@@ -10,11 +10,11 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 type AccountType = 1 | 2;
-type Account = { id: string; name: string; type: AccountType; balance: number };
-type Movement = { id: string; accountName: string; amount: number; description: string; occurredAt: string };
+type Account = { id: string; name: string; type: AccountType; balance: number; openingBalance: number | null; hasMovements: boolean };
+type Movement = { id: string; accountName: string; amount: number; description: string; occurredAt: string; isOpeningBalance: boolean; kind: 0 | 1 | 2 };
 type ReportRow = {
   cashAccountId: string; accountName: string; type: AccountType; openingBalance: number;
-  deposits: number; closingBalance: number; entryCount: number;
+  openingEntry: number; deposits: number; serviceIncome: number; expenses: number; closingBalance: number; entryCount: number;
 };
 type Statement = { accounts: ReportRow[]; entries: Movement[]; hasMore: boolean };
 type Filters = { accountId: string; from: string; to: string };
@@ -33,14 +33,14 @@ function downloadReport(rows: ReportRow[], filters: Filters) {
   const amount = (value: number) => value.toFixed(2).replace(".", ",");
   const cell = (value: string | number) => {
     const input = String(value);
-    const safe = /^[\s]*[=+\-@]/.test(input) ? "'" + input : input;
+    const safe = typeof value === "string" && !/^-?\d+,\d\d$/.test(input) && /^[\s]*[=+\-@]/.test(input) ? "'" + input : input;
     return '"' + safe.replaceAll('"', '""') + '"';
   };
   const data = [
-    ["Kasa", "Kasa tipi", "Başlangıç tarihi", "Bitiş tarihi", "Açılış bakiyesi (TL)",
-      "Para girişi (TL)", "Kapanış bakiyesi (TL)", "Hareket sayısı"],
+    ["Kasa", "Kasa tipi", "Başlangıç tarihi", "Bitiş tarihi", "Önceki dönemden devreden (TL)", "Açılış kaydı (TL)",
+      "Para girişi (TL)", "Servis tahsilatı (TL)", "Stok gideri (TL)", "Kapanış bakiyesi (TL)", "Hareket sayısı"],
     ...rows.map((row) => [row.accountName, typeName(row.type), filters.from, filters.to,
-      amount(row.openingBalance), amount(row.deposits), amount(row.closingBalance), row.entryCount]),
+      amount(row.openingBalance), amount(row.openingEntry), amount(row.deposits), amount(row.serviceIncome), amount(row.expenses), amount(row.closingBalance), row.entryCount]),
   ].map((row) => row.map(cell).join(";")).join("\r\n");
 
   const url = URL.createObjectURL(new Blob(["\uFEFF", data], { type: "text/csv;charset=utf-8;" }));
@@ -107,11 +107,15 @@ export function CashAccountPage() {
             <div className="overflow-x-auto rounded-md border">
               <Table>
                 <TableHeader><TableRow><TableHead>Kasa</TableHead><TableHead>Tip</TableHead>
+                  <TableHead className="text-right">Açılış bakiyesi</TableHead>
                   <TableHead className="text-right">Güncel bakiye</TableHead></TableRow></TableHeader>
                 <TableBody>
                   {accountList.map((account) => <TableRow key={account.id}>
                     <TableCell className="font-medium">{account.name}</TableCell>
                     <TableCell>{typeName(account.type)}</TableCell>
+                    <TableCell className="text-right whitespace-nowrap tabular-nums">
+                      {account.openingBalance == null ? "—" : currency.format(account.openingBalance)}
+                    </TableCell>
                     <TableCell className="text-right whitespace-nowrap tabular-nums">{currency.format(account.balance)}</TableCell>
                   </TableRow>)}
                 </TableBody>
@@ -159,15 +163,22 @@ export function CashAccountPage() {
               <div className="overflow-x-auto rounded-md border">
                 <Table>
                   <TableHeader><TableRow>
-                    <TableHead>Kasa</TableHead><TableHead className="text-right">Açılış bakiyesi</TableHead>
-                    <TableHead className="text-right">Para girişi</TableHead><TableHead className="text-right">Kapanış bakiyesi</TableHead>
+                    <TableHead>Kasa</TableHead><TableHead className="text-right">Devreden bakiye</TableHead>
+                    <TableHead className="text-right">Açılış kaydı</TableHead>
+                    <TableHead className="text-right">Para girişi</TableHead>
+                    <TableHead className="text-right">Servis tahsilatı</TableHead>
+                    <TableHead className="text-right">Stok gideri</TableHead>
+                    <TableHead className="text-right">Kapanış bakiyesi</TableHead>
                     <TableHead className="text-right">Hareket sayısı</TableHead>
                   </TableRow></TableHeader>
                   <TableBody>
                     {report.map((row) => <TableRow key={row.cashAccountId}>
                       <TableCell className="font-medium">{row.accountName}</TableCell>
                       <TableCell className="text-right whitespace-nowrap tabular-nums">{currency.format(row.openingBalance)}</TableCell>
+                      <TableCell className="text-right whitespace-nowrap tabular-nums">{currency.format(row.openingEntry)}</TableCell>
                       <TableCell className="text-right whitespace-nowrap tabular-nums">{currency.format(row.deposits)}</TableCell>
+                      <TableCell className="text-right whitespace-nowrap tabular-nums">{currency.format(row.serviceIncome)}</TableCell>
+                      <TableCell className="text-right whitespace-nowrap tabular-nums">{currency.format(row.expenses)}</TableCell>
                       <TableCell className="text-right whitespace-nowrap tabular-nums">{currency.format(row.closingBalance)}</TableCell>
                       <TableCell className="text-right tabular-nums">{row.entryCount}</TableCell>
                     </TableRow>)}
@@ -183,13 +194,14 @@ export function CashAccountPage() {
                   <div className="overflow-x-auto rounded-md border">
                     <Table>
                       <TableHeader><TableRow><TableHead>Tarih</TableHead><TableHead>Kasa</TableHead>
-                        <TableHead>Açıklama</TableHead><TableHead className="text-right">Giriş tutarı</TableHead></TableRow></TableHeader>
+                        <TableHead>İşlem</TableHead><TableHead>Açıklama</TableHead><TableHead className="text-right">Tutar</TableHead></TableRow></TableHeader>
                       <TableBody>
                         {statement.data.entries.map((entry) => <TableRow key={entry.id}>
                           <TableCell className="whitespace-nowrap">{dateTime.format(new Date(entry.occurredAt))}</TableCell>
                           <TableCell>{entry.accountName}</TableCell>
+                          <TableCell>{entry.isOpeningBalance ? "Açılış bakiyesi" : entry.kind === 1 ? "Stok alımı" : entry.kind === 2 ? "Servis tahsilatı" : "Para girişi"}</TableCell>
                           <TableCell className="min-w-40 whitespace-normal break-words">{entry.description}</TableCell>
-                          <TableCell className="text-right whitespace-nowrap tabular-nums">{currency.format(entry.amount)}</TableCell>
+                          <TableCell className="text-right whitespace-nowrap tabular-nums">{currency.format(entry.kind === 1 ? -entry.amount : entry.amount)}</TableCell>
                         </TableRow>)}
                       </TableBody>
                     </Table>
@@ -218,6 +230,8 @@ function CashEntryDialog({ kind, accounts, selectedAccount, onClose }: {
   const queryClient = useQueryClient();
   const [requestId] = useState(generateRequestId);
   const isAccount = kind === "account";
+  const [accountId, setAccountId] = useState(selectedAccount || (accounts.length === 1 ? accounts[0].id : ""));
+  const isOpening = !isAccount && accounts.some((account) => account.id === accountId && !account.hasMovements);
   const save = useMutation({
     mutationFn: async (form: FormData) => {
       const payload = isAccount
@@ -245,7 +259,7 @@ function CashEntryDialog({ kind, accounts, selectedAccount, onClose }: {
     <Dialog open onOpenChange={(open) => { if (!open && !save.isPending) onClose(); }}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{isAccount ? "Kasa tanımla" : "Kasaya para girişi"}</DialogTitle>
+          <DialogTitle>{isAccount ? "Kasa tanımla" : isOpening ? "Açılış bakiyesi gir" : "Kasaya para girişi"}</DialogTitle>
           <DialogDescription>{isAccount ? "Kasa adını ve tipini seçin." : "Kasayı seçip giriş tutarını ve açıklamasını yazın."}</DialogDescription>
         </DialogHeader>
         <form className="space-y-3" onSubmit={submit}>
@@ -268,7 +282,7 @@ function CashEntryDialog({ kind, accounts, selectedAccount, onClose }: {
                 <div className="space-y-2">
                   <Label htmlFor="cash-entry-account">Kasa</Label>
                   <select id="cash-entry-account" name="cashAccountId" className={selectClass}
-                    defaultValue={selectedAccount || (accounts.length === 1 ? accounts[0].id : "")} required>
+                    value={accountId} onChange={(event) => setAccountId(event.currentTarget.value)} required>
                     <option value="">Kasa seçin</option>
                     {accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
                   </select>
