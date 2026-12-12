@@ -132,7 +132,7 @@ export function StockPage() {
                         {item.tracksPackages ? "Alım kayıtlarında" : item.purchaseUnitPrice == null ? "—" : money.format(item.purchaseUnitPrice)}
                       </TableCell>
                       <TableCell className="text-right whitespace-nowrap tabular-nums">
-                        {item.isSellable && item.saleUnitPrice != null ? money.format(item.saleUnitPrice) : "Satışa kapalı"}
+                        {item.isSellable ? item.saleUnitPrice == null ? "Alımda belirlenir" : money.format(item.saleUnitPrice) : "Satışa kapalı"}
                       </TableCell>
                       <TableCell className="text-right">
                         <Button variant="outline" size="sm" onClick={() => setPurchaseItem(item)}>Stok alımı</Button>
@@ -204,13 +204,6 @@ function ItemEditor({ item, categories, initialCategory, onClose }: {
   const queryClient = useQueryClient();
   const [unit, setUnit] = useState(item?.unit ?? "adet");
   const [isSellable, setIsSellable] = useState(item?.isSellable ?? false);
-  const [supplierId, setSupplierId] = useState(item?.supplierId ?? "");
-  const needsOpeningDetails = !!item && item.quantity > 0 && !item.tracksPackages;
-  const suppliers = useQuery({
-    queryKey: ["stock", "suppliers"],
-    queryFn: async ({ signal }) => (await api.get<Category[]>("/stock/suppliers", { signal })).data,
-    enabled: needsOpeningDetails,
-  });
   const save = useMutation({
     mutationFn: (payload: object) => item
       ? api.put("/stock/items/" + item.id, payload)
@@ -223,12 +216,9 @@ function ItemEditor({ item, categories, initialCategory, onClose }: {
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    const purchase = data.get("purchaseUnitPrice");
     save.mutate({
       categoryId: data.get("categoryId"), name: data.get("name"), code: data.get("code"),
-      brand: data.get("brand"), unit, quantity: item?.quantity ?? 0, version: item?.version,
-      supplierId: supplierId || null, purchaseUnitPrice: purchase ? Number(purchase) : null,
-      isSellable, saleUnitPrice: isSellable ? Number(data.get("saleUnitPrice")) : null,
+      brand: data.get("brand"), unit, version: item?.version, isSellable,
     });
   }
 
@@ -237,22 +227,9 @@ function ItemEditor({ item, categories, initialCategory, onClose }: {
       <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{item ? "Malzemeyi düzenle" : "Malzeme ekle"}</DialogTitle>
-          <DialogDescription>Ürün bilgilerini tanımlayın. Miktar ve ödeme stok alımı sırasında kaydedilir.</DialogDescription>
+          <DialogDescription>Miktar, alış tutarı ve birim satış fiyatı stok alımında kaydedilir.</DialogDescription>
         </DialogHeader>
         <form className="space-y-3" onSubmit={onSubmit}>
-          {needsOpeningDetails && (
-          <div className="space-y-2">
-            <Label htmlFor="stock-item-supplier">Tedarikçi</Label>
-            <select id="stock-item-supplier" name="supplierId" className={selectClass} required
-              disabled={suppliers.isPending || suppliers.isError} value={supplierId}
-              onChange={(event) => setSupplierId(event.currentTarget.value)}>
-              <option value="">Tedarikçi seçin</option>
-              {suppliers.data?.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
-            </select>
-            {suppliers.isError && <p role="alert" className="text-sm text-destructive">Tedarikçiler yüklenemedi.</p>}
-            {suppliers.data?.length === 0 && <Link className="text-sm underline" to="/suppliers">Önce tedarikçi ekleyin</Link>}
-          </div>
-          )}
           <div className="space-y-2">
             <Label htmlFor="stock-item-name">Malzeme adı</Label>
             <Input id="stock-item-name" name="name" required maxLength={150} defaultValue={item?.name} />
@@ -275,27 +252,16 @@ function ItemEditor({ item, categories, initialCategory, onClose }: {
             </div>
             <div className="space-y-2">
               <Label htmlFor="stock-item-unit">Birim</Label>
-              <select id="stock-item-unit" className={selectClass} value={unit} disabled={item?.tracksPackages} onChange={(event) => setUnit(event.currentTarget.value)}>
+              <select id="stock-item-unit" className={selectClass} value={unit} disabled={item !== null && (item.tracksPackages || item.quantity > 0)}
+                onChange={(event) => setUnit(event.currentTarget.value)}>
                 {units.map((entry) => <option key={entry} value={entry}>{entry}</option>)}
               </select>
             </div>
           </div>
-          {needsOpeningDetails && (
-            <div className="space-y-2">
-              <Label htmlFor="stock-item-purchase">Birim alış fiyatı (₺ / {unit})</Label>
-              <Input id="stock-item-purchase" name="purchaseUnitPrice" type="number" min={0}
-                step={0.01} defaultValue={item?.purchaseUnitPrice ?? undefined} />
-            </div>
-          )}
           <label className="flex items-center gap-2 text-sm font-medium">
             <input type="checkbox" checked={isSellable} onChange={(event) => setIsSellable(event.currentTarget.checked)} />
             Satış yapılabilir
           </label>
-          <div hidden={!isSellable} className="space-y-2">
-            <Label htmlFor="stock-item-sale">Birim satış fiyatı (₺ / {unit})</Label>
-            <Input id="stock-item-sale" name="saleUnitPrice" type="number" required={isSellable} disabled={!isSellable} min={0}
-              step={0.01} defaultValue={item?.saleUnitPrice ?? undefined} />
-          </div>
           {save.isError && <p role="alert" className="text-sm text-destructive">{getApiErrorMessage(save.error, "Malzeme kaydedilemedi.")}</p>}
           <DialogFooter><Button type="submit" disabled={save.isPending}>
             {save.isPending ? "Kaydediliyor…" : "Kaydet"}

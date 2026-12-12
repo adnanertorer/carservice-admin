@@ -13,7 +13,7 @@ type NamedItem = { id: string; name: string };
 type Purchase = {
   id: string; supplierName?: string; packageLitres: number; packageCount: number;
   packagePrice: number; remainingLitres: number; openingBalance: boolean; receivedAt: string;
-  unit: string; cashAccountName?: string; paidAmount?: number | null; totalAmount: number;
+  unit: string; cashAccountName?: string; paidAmount?: number | null; totalAmount: number; saleUnitPrice?: number | null;
 };
 type Invoice = {
   number: string; date: string; supplierInvoiceNumber?: string; supplierName: string; itemName: string;
@@ -54,12 +54,14 @@ function requestId() {
 }
 
 export function StockPurchaseDialog({ product, onClose }: {
-  product: { id: string; name: string; unit: string; quantity: number; supplierId?: string | null; tracksPackages: boolean };
+  product: { id: string; name: string; unit: string; quantity: number; supplierId?: string | null; tracksPackages: boolean;
+    isSellable: boolean; saleUnitPrice: number | null; purchaseUnitPrice: number | null };
   onClose: () => void;
 }) {
   const client = useQueryClient();
   const [id] = useState(requestId);
   const isPack = product.unit === "litre";
+  const hasOpeningStock = !product.tracksPackages && product.quantity > 0;
   const [count, setCount] = useState("1");
   const [amount, setAmount] = useState(isPack ? "5" : "1");
   const [price, setPrice] = useState("");
@@ -87,7 +89,9 @@ export function StockPurchaseDialog({ product, onClose }: {
       packageCount: Number(count), packagePrice: price, cashAccountId: data.get("cashAccountId") || "00000000-0000-0000-0000-000000000000",
       description: data.get("description"), invoiceDate: data.get("invoiceDate"),
       supplierInvoiceNumber: data.get("supplierInvoiceNumber"), vatRate: vatRate ? Number(vatRate) : null,
-      vatIncluded: Boolean(vatRate) && vatIncluded, vatAmount: data.get("vatAmount") || null }),
+      vatIncluded: Boolean(vatRate) && vatIncluded, vatAmount: data.get("vatAmount") || null,
+      saleUnitPrice: data.get("saleUnitPrice") || null, openingStockSupplierId: data.get("openingStockSupplierId") || null,
+      openingStockUnitPrice: data.get("openingStockUnitPrice") || null }),
     onSuccess: async () => {
       await Promise.all([
         client.invalidateQueries({ queryKey: ["stock", "items"] }),
@@ -144,7 +148,25 @@ export function StockPurchaseDialog({ product, onClose }: {
               <div className="space-y-2"><Label htmlFor="receipt-price">{isPack ? "Kutu başına alış fiyatı (₺)" : "Alış tutarı (₺)"}</Label>
                 <Input id="receipt-price" type="number" min={0} step={0.01} required value={price}
                   onChange={(event) => setPrice(event.currentTarget.value)} /></div>
+              {product.isSellable && <div className="space-y-2">
+                <Label htmlFor="receipt-sale-price">Birim satış fiyatı (₺ / {product.unit})</Label>
+                <Input id="receipt-sale-price" name="saleUnitPrice" type="number" min={0} step={0.01} required
+                  defaultValue={product.saleUnitPrice ?? undefined} />
+              </div>}
             </div>
+            {hasOpeningStock && <fieldset className="space-y-2 rounded-md border p-3">
+              <legend className="px-1 text-sm font-medium">Mevcut stok bakiyesinin alış bilgileri</legend>
+              <p className="text-sm text-muted-foreground">Bu bilgiler eldeki {qty.format(product.quantity)} {product.unit} için kullanılır.</p>
+              <Label htmlFor="opening-stock-supplier">Açılış tedarikçisi</Label>
+              <select id="opening-stock-supplier" name="openingStockSupplierId" className={selectClass}
+                defaultValue={product.supplierId ?? ""} required>
+                <option value="">Tedarikçi seçin</option>
+                {suppliers.data?.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
+              </select>
+              <Label htmlFor="opening-stock-price">Açılış birim alış fiyatı (₺ / {product.unit})</Label>
+              <Input id="opening-stock-price" name="openingStockUnitPrice" type="number" min={0} step={0.01} required
+                defaultValue={product.purchaseUnitPrice ?? undefined} />
+            </fieldset>}
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-2"><Label htmlFor="receipt-vat-rate">KDV oranı</Label>
                 <select id="receipt-vat-rate" className={selectClass} value={vatRate}
@@ -198,8 +220,6 @@ export function StockPurchaseDialog({ product, onClose }: {
               </>}
               <dt className="font-semibold">Toplam ödeme</dt><dd className="font-semibold">{formatCents(amounts.total)}</dd>
             </dl>}
-            {!product.tracksPackages && product.quantity > 0 &&
-              <p className="text-sm text-muted-foreground">Mevcut miktar, stok kartındaki alış bilgileriyle başlangıç stoğuna aktarılır.</p>}
             {(suppliers.isError || accounts.isError) &&
               <p role="alert" className="text-sm text-destructive">Tedarikçi veya kasa listesi yüklenemedi.</p>}
             {save.isError && <p role="alert" className="text-sm text-destructive">{getApiErrorMessage(save.error, "Stok alımı kaydedilemedi.")}</p>}
@@ -223,6 +243,9 @@ export function StockPurchaseDialog({ product, onClose }: {
                   {entry.cashAccountName && " · " + entry.cashAccountName}
                   {" · Kalan "}{qty.format(entry.remainingLitres)} {entry.unit}
                 </p>
+                {entry.saleUnitPrice != null && <p className="text-muted-foreground">
+                  Alımda belirlenen satış fiyatı {money.format(entry.saleUnitPrice)} / {entry.unit}
+                </p>}
                 <div className="mt-1 flex flex-wrap gap-2">
                   <Button type="button" variant="outline" size="sm" onClick={() => setInvoiceId(entry.id)}>Faturayı görüntüle</Button>
                   {entry.paidAmount == null && entry.totalAmount > 0 &&
