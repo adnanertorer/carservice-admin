@@ -34,6 +34,8 @@ import { Button } from "@/components/ui/button";
 import { toast } from "react-toastify";
 import { ConfirmDialogShadCn } from "@/core/components/dialogs/alert-dialog";
 import { ServiceCollection } from "./service-collection";
+import { CompleteServiceDialog } from "./complete-service-dialog";
+import { ServiceInvoiceDialog } from "./service-invoice-dialog";
 import { SubServiceCard } from "@/features/sub-services/components/sub-service-card";
 
 export function SubServicePage() {
@@ -44,6 +46,8 @@ export function SubServicePage() {
 
   const [mainService, setMainService] = useState<MainServiceModel | null>(null);
   const [subTotal, setSubTotal] = useState<SubTotalModel | null>(null);
+  const [completionOpen, setCompletionOpen] = useState(false);
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
 
   //table column fonksiyonellikleri
   const [sorting, setSorting] = useState<SortingState>([]);
@@ -129,28 +133,13 @@ export function SubServicePage() {
     }
   }, [getTotals, id, queryClient]);
 
-  const approveService = async () => {
-    if (mainService) {
-      const updatedMainService: MainServiceModel = {
-        ...mainService,
-        cost: subTotal?.totalCost ?? 0,
-        description: mainService.description,
-        id: mainService.id,
-        mainServiceStatus: 2,
-        serviceDate: mainService.serviceDate,
-        vehicleId: mainService.vehicleId,
-      };
-      const res = await mainServiceApiService.update(updatedMainService);
-      if (res.succeeded) {
-        toast.success(
-          "İşlemler başarıyla onaylandı. İşlem tutarları güncellendi."
-        );
-        setMainService(res.data ?? updatedMainService);
-        await fetchSubServices();
-      } else {
-        console.error("Failed to approve main service.");
-      }
-    }
+  const onCompleted = (service: MainServiceModel) => {
+    setMainService(service);
+    setCompletionOpen(false);
+    setInvoiceOpen(Boolean(service.hasInvoice));
+    toast.success(service.hasInvoice ? "Servis tamamlandı, fatura oluşturuldu." : "Servis tamamlandı.");
+    void queryClient.invalidateQueries({ queryKey: ["cash-accounts"] });
+    void fetchSubServices();
   };
 
   const subServiceColumns = useMemo(
@@ -276,10 +265,9 @@ export function SubServicePage() {
       {mainService && (
         <>
           <div className="p-4 border-b ml-4 mr-4" style={{ float: "left" }}>
-            {mainService.mainServiceStatus === 0 && (
+            {mainService.mainServiceStatus <= 1 && (
               <p style={{ fontSize: "small" }}>
-                İşlemlerin tümünü tamamladıysanız onayla butonuna basınız.
-                Böylece tutarlar işlem kartına ve cari harekete yansıyacaktır.
+                İşlemler bittiğinde servisi tamamlayarak hizmet bedelini cari hesaba işleyebilirsin.
               </p>
             )}
           </div>
@@ -294,22 +282,27 @@ export function SubServicePage() {
               Toplam Maliyet: {subTotal?.totalCost}
             </p>
             <p style={{ fontSize: "small" }}>
-              Toplam Tutar: {subTotal?.totalPrice}
+              {mainService.hasInvoice ? "Fatura toplamı: " + new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY" }).format(mainService.cost) : "Toplam Tutar: " + (subTotal?.totalPrice ?? "—")}
             </p>
-            {mainService.mainServiceStatus === 0 && (
+            {mainService.mainServiceStatus <= 1 && (
               <Button
                 className="mt-10"
                 style={{ float: "right" }}
-                value={"Onayla"}
-                onClick={approveService}
+                onClick={() => setCompletionOpen(true)}
               >
-                Onayla
+                Servisi tamamla
               </Button>
             )}
+            {mainService.hasInvoice && <Button className="mt-3" variant="outline" onClick={() => setInvoiceOpen(true)}>
+              Faturayı görüntüle
+            </Button>}
           </div>
         </>
       )}
       {id && mainService?.mainServiceStatus === 2 && <div className="clear-both p-4"><ServiceCollection serviceId={id} /></div>}
+      {mainService && completionOpen && <CompleteServiceDialog service={mainService}
+        onClose={() => setCompletionOpen(false)} onCompleted={onCompleted} />}
+      {id && invoiceOpen && <ServiceInvoiceDialog serviceId={id} onClose={() => setInvoiceOpen(false)} />}
       {selectedForDelete && (
         <ConfirmDialogShadCn
           open={open}

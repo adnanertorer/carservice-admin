@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import api, { getApiErrorMessage } from "@/core/api/axios";
@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { InvoicePreview } from "@/components/invoice-preview";
+import type { InvoiceParty } from "@/components/invoice-sheet";
 
 type NamedItem = { id: string; name: string };
 type Purchase = {
@@ -15,8 +17,9 @@ type Purchase = {
 };
 type Invoice = {
   number: string; date: string; supplierInvoiceNumber?: string; supplierName: string; itemName: string;
-  unit: string; packageQuantity: number; packageCount: number; packagePrice: number; quantity: number; total: number;
+  unit: string; packageQuantity: number; packageCount: number; quantity: number; total: number;
   netAmount: number; vatAmount: number; vatRate?: number | null; vatIncluded: boolean;
+  supplier?: InvoiceParty; buyer?: InvoiceParty;
 };
 const money = new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY" });
 const qty = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 3 });
@@ -105,8 +108,8 @@ export function StockPurchaseDialog({ product, onClose }: {
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !save.isPending) onClose(); }}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
-        <DialogHeader><DialogTitle>Stok alımı</DialogTitle>
+      <DialogContent className={invoiceId ? "max-h-[90dvh] overflow-y-auto sm:max-w-4xl" : "max-h-[90dvh] overflow-y-auto"}>
+        <DialogHeader><DialogTitle>{invoiceId ? "Fatura önizleme" : "Stok alımı"}</DialogTitle>
           <DialogDescription>{product.name} · Eldeki {qty.format(product.quantity)} {product.unit}</DialogDescription></DialogHeader>
         {invoiceId ? <PurchaseInvoice purchaseId={invoiceId} onClose={onClose} />
           : payment ? <HistoricalPurchasePayment purchase={payment} accounts={accounts.data ?? []}
@@ -275,53 +278,20 @@ function HistoricalPurchasePayment({ purchase, accounts, onCancel, onSaved }: {
 }
 
 function PurchaseInvoice({ purchaseId, onClose }: { purchaseId: string; onClose: () => void }) {
-  const content = useRef<HTMLElement>(null);
-  const [printError, setPrintError] = useState(false);
   const invoice = useQuery({
     queryKey: ["stock", "invoice", purchaseId],
     queryFn: async ({ signal }) => (await api.get<Invoice>("/stock/purchases/" + purchaseId + "/invoice", { signal })).data,
   });
 
-  function printInvoice() {
-    if (!content.current) return;
-    const page = window.open("", "_blank", "popup");
-    setPrintError(!page);
-    if (!page) return;
-    page.opener = null;
-    page.document.title = "Mal alım faturası";
-    page.document.body.append(page.document.importNode(content.current, true));
-    page.focus();
-    page.print();
-  }
-
   const document = invoice.data;
-  return <div className="space-y-3">
-    {invoice.isPending && <p role="status">Fatura yükleniyor…</p>}
-    {invoice.isError && <p role="alert" className="text-sm text-destructive">{getApiErrorMessage(invoice.error, "Fatura yüklenemedi.")}</p>}
-    {document && <article ref={content} className="space-y-3 rounded-md border p-4">
-      <h3 className="font-semibold">Mal alım faturası</h3>
-      <p>Belge numarası {document.number}</p>
-      <p>Fatura tarihi {date.format(new Date(document.date + "T12:00:00Z"))}</p>
-      <p>Tedarikçi {document.supplierName}</p>
-      {document.supplierInvoiceNumber && <p>Tedarikçi fatura numarası {document.supplierInvoiceNumber}</p>}
-      <div className="border-t pt-2">
-        <p>{document.itemName} · {qty.format(document.quantity)} {document.unit}</p>
-        {document.unit === "litre" && <p>{document.packageCount} kutu × {qty.format(document.packageQuantity)} L · {money.format(document.packagePrice)} / kutu
-          {document.vatRate != null && (document.vatIncluded ? " (KDV dahil)" : " (KDV hariç)")}</p>}
-        {document.vatRate != null && <>
-          {document.unit !== "litre" && <p>Girilen alış tutarı {money.format(document.packagePrice)}
-            {document.vatIncluded ? " (KDV dahil)" : " (KDV hariç)"}</p>}
-          <p>KDV matrahı {money.format(document.netAmount)}</p>
-          <p>KDV (%{document.vatRate}) {money.format(document.vatAmount)}</p>
-        </>}
-        <p className="font-semibold">Genel toplam {money.format(document.total)}</p>
-      </div>
-      <p className="text-sm">Uygulama içi alım belgesi</p>
-    </article>}
-    {printError && <p role="alert" className="text-sm text-destructive">Yazdırmak için açılır pencerelere izin verin.</p>}
-    <DialogFooter>
-      <Button type="button" variant="outline" onClick={onClose}>Kapat</Button>
-      {document && <Button type="button" onClick={printInvoice}>Yazdır</Button>}
-    </DialogFooter>
-  </div>;
+  if (invoice.isError) return <p role="alert" className="text-sm text-destructive">{getApiErrorMessage(invoice.error, "Fatura yüklenemedi.")}</p>;
+  if (!document) return <p role="status">Fatura yükleniyor…</p>;
+
+  return <InvoicePreview onClose={onClose} invoice={{
+    ...document, title: "Mal Alım Faturası", note: "Uygulama içi mal alım belgesi",
+    seller: document.supplier ?? { name: document.supplierName }, sellerLabel: "Tedarikçi", lineLabel: "Malzeme",
+    details: document.supplierInvoiceNumber ? [{ label: "Tedarikçi Fatura No", value: document.supplierInvoiceNumber }] : [],
+    lines: [{ ...document, description: document.itemName,
+      detail: document.unit === "litre" ? `${document.packageCount} kutu × ${qty.format(document.packageQuantity)} L` : undefined }],
+  }} />;
 }
