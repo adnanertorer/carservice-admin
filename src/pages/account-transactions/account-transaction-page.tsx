@@ -5,7 +5,6 @@ import {
   flexRender,
   getCoreRowModel,
   getFilteredRowModel,
-  getPaginationRowModel,
   getSortedRowModel,
   useReactTable,
 } from "@tanstack/react-table";
@@ -47,82 +46,32 @@ export function AccountTransactionPage() {
   const [paginationData, setPaginationData] = React.useState<PaginatedResponse<AccountTransactionModel> | null>(null);
   const { currentPage, pageSize, handlePageChange, handlePageSizeChange } = usePagination(DEFAULT_PAGE_SIZE);
 
-  const getTotals = (
-    customerId?: string,
-    startDate?: string,
-    endDate?: string
-  ) => {
-    const params = new URLSearchParams();
-
-    if (startDate) params.append("startDate", startDate);
-    if (endDate) params.append("endDate", endDate);
-    if (customerId) params.append("customerId", customerId);
-
-    api
-      .get<ISingleResponse<TransactionTotal>>(
-        `/accounttransaction/get-totals?${params.toString()}`
-      )
-      .then((res) => {
-        setTotals(res.data.data);
-        transactionsByFilter(customerId, startDate, endDate, currentPage, pageSize);
-      })
-      .catch((error) => {
-        console.error("Error fetching totals:", error);
-      });
-  };
-
-  const transactionsByFilter = React.useCallback((
-    customerId?: string,
-    startDate?: string,
-    endDate?: string,
-    page: number = currentPage,
-    size: number = pageSize
-  ) => {
-    const params = new URLSearchParams();
-    if (customerId) params.append("customerId", customerId);
-    if (startDate) params.append("startDate", startDate);
-    if (endDate) params.append("endDate", endDate);
-
-    params.append("pageSize", size.toString());
-    params.append("pageIndex", page.toString());
-    params.append("IsAllItems", "false");
-
-    api
-      .get<MainResponse<AccountTransactionModel>>(
-        `/accounttransaction/list?${params.toString()}`
-      )
-      .then((res) => {
-        if (res.data.succeeded && res.data.data?.items) {
-          setPaginationData(res.data.data);
-          setTransactions(res.data.data?.items);
-        }
-      })
-      .catch((error) => {
-        console.error("Error fetching transactions:", error);
-      });
-  }, [currentPage, pageSize]);
-
-  const fetchTransactions = React.useCallback(() => {
-    transactionsByFilter(undefined, undefined, undefined, currentPage, pageSize);
-  }, [currentPage, pageSize, transactionsByFilter]);
-
-  const onPageChange = (page: number) => {
-    handlePageChange(page);
-    transactionsByFilter(undefined, undefined, undefined, page, pageSize);
-  };
-
-  const onPageSizeChange = (newPageSize: number) => {
-    handlePageSizeChange(newPageSize);
-    transactionsByFilter(undefined, undefined, undefined, 0, newPageSize);
-  };
-
+  const [filters, setFilters] = React.useState<{ customerId?: string | null; startDate?: string | null; endDate?: string | null }>({});
   const transactionColumns = React.useMemo(() => TransactionColumns(), []);
 
   React.useEffect(() => {
-    fetchTransactions();
-    getTotals();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fetchTransactions, currentPage, pageSize]);
+    const controller = new AbortController();
+    const filtersParams = new URLSearchParams();
+    if (filters.customerId) filtersParams.set("customerId", filters.customerId);
+    if (filters.startDate) filtersParams.set("startDate", filters.startDate);
+    if (filters.endDate) filtersParams.set("endDate", filters.endDate);
+    const rowsParams = new URLSearchParams(filtersParams);
+    rowsParams.set("pageIndex", String(currentPage));
+    rowsParams.set("pageSize", String(pageSize));
+    rowsParams.set("IsAllItems", "false");
+    const signal = controller.signal;
+    void api.get<MainResponse<AccountTransactionModel>>("/accounttransaction/list", { params: rowsParams, signal })
+      .then(({ data }) => {
+        if (data.succeeded && data.data) {
+          setPaginationData(data.data);
+          setTransactions(data.data.items);
+        }
+      }).catch((error) => { if (!signal.aborted) console.error("Cari hareketler yüklenemedi", error); });
+    void api.get<ISingleResponse<TransactionTotal>>("/accounttransaction/get-totals", { params: filtersParams, signal })
+      .then(({ data }) => setTotals(data.data))
+      .catch((error) => { if (!signal.aborted) console.error("Cari toplamlar yüklenemedi", error); });
+    return () => controller.abort();
+  }, [filters, currentPage, pageSize]);
 
   const table = useReactTable<AccountTransactionModel>({
     data: transactions,
@@ -130,7 +79,6 @@ export function AccountTransactionPage() {
     onSortingChange: setSorting,
     onColumnFiltersChange: setColumnFilters,
     getCoreRowModel: getCoreRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
     onColumnVisibilityChange: setColumnVisibility,
@@ -148,11 +96,7 @@ export function AccountTransactionPage() {
       <FilterForm
         onFilter={(values) => {
           handlePageChange(0);
-          getTotals(
-            values.customerId ?? undefined,
-            values.startDate ?? undefined,
-            values.endDate ?? undefined
-          );
+          setFilters(values);
         }}
       />
       
@@ -226,8 +170,8 @@ export function AccountTransactionPage() {
           {paginationData ? (
             <GenericPagination
               data={paginationData}
-              onPageChange={onPageChange}
-              onPageSizeChange={onPageSizeChange}
+              onPageChange={handlePageChange}
+              onPageSizeChange={handlePageSizeChange}
               pageSizeOptions={DEFAULT_PAGE_SIZE_OPTIONS}
               showPageSizeSelector={true}
               showInfo={true}

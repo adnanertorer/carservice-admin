@@ -34,6 +34,7 @@ import {
 import { PartsCatalogPicker } from "./parts-catalog-picker";
 import { StockMaterialPicker } from "./stock-material-picker";
 import { manualMaterialId, validStockQuantity, type StockMaterial } from "./stock-material";
+import { useStockUnits } from "@/features/stock/stock-units";
 import { subServiceSchema } from "../schemas/sub-service-schema";
 import type { SubServiceModel } from "../models/sub-service-model";
 import type { EmployeeModel } from "@/features/employees/models/employee-model";
@@ -53,6 +54,7 @@ export function EditSubServiceForm({
           unitPrice: state.stockSaleUnitPrice, quantity: String(state.stockQuantity ?? 1) }
       : null);
   const [stockError, setStockError] = useState<string>();
+  const units = useStockUnits();
   const [deductExistingStock, setDeductExistingStock] = useState(false);
   const canDeductExistingStock = !!stockMaterial && stockMaterial.id === state.stockItemId &&
     stockMaterial.unit !== "litre" && state.stockPurchaseCost == null;
@@ -99,7 +101,7 @@ export function EditSubServiceForm({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (stockMaterial && !validStockQuantity(stockMaterial)) {
+    if (stockMaterial && !validStockQuantity(stockMaterial, units.data)) {
       setStockError("Malzemenin birimine uygun bir miktar girin.");
       return;
     }
@@ -107,6 +109,7 @@ export function EditSubServiceForm({
       ...form.getValues(),
       stockItemId: stockMaterial?.id ?? manualMaterialId,
       stockQuantity: stockMaterial ? Number(stockMaterial.quantity) : undefined,
+      stockUsageUnit: stockMaterial?.usageUnit,
       deductExistingStock: canDeductExistingStock && deductExistingStock,
     } as SubServiceModel);
   };

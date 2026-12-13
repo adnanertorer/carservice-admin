@@ -22,7 +22,7 @@
 .purchase-invoice-number { font-size: .9em; word-break: break-all; }
 .purchase-invoice-lines { margin-top: 23px; }
 .purchase-invoice-lines th { line-height: 1.2; vertical-align: middle; text-align: center; }
-.purchase-invoice-lines td:not(:nth-child(2)) { text-align: right; font-variant-numeric: tabular-nums; }
+.purchase-invoice-lines td:not(:nth-child(2), .purchase-invoice-material) { text-align: right; font-variant-numeric: tabular-nums; }
 .purchase-invoice-lines small { display: block; font-size: 10px; }
 .purchase-invoice-lines tr[aria-hidden] { height: 19px; }
 .purchase-invoice-sheet .purchase-invoice-totals { width: 48%; margin: -1px 0 0 auto; }

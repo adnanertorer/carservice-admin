@@ -29,6 +29,9 @@ export function TransactionCard({ transaction }: TransactionCardProps) {
               </span>
             </div>
           </div>
+          {transaction.referenceNumber && <p className="break-all text-xs text-muted-foreground">
+            Referans İşlem No {transaction.referenceNumber}
+          </p>}
 
           {/* Açıklama */}
           {transaction.description && (

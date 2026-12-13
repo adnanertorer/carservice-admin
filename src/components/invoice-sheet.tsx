@@ -5,9 +5,10 @@ export type InvoiceParty = {
 
 export type InvoiceSheetData = {
   title: string; note: string; number: string; date: string; seller: InvoiceParty; buyer?: InvoiceParty;
-  sellerLabel: string; lineLabel: string; details?: { label: string; value: string }[];
+  sellerLabel: string; buyerLabel?: string; lineLabel: string; details?: { label: string; value: string }[];
+  showMaterials?: boolean;
   lines: { description: string; detail?: string; quantity: number; unit: string; netAmount: number; vatAmount: number;
-    vatRate?: number | null }[];
+    vatRate?: number | null; materialName?: string; materialQuantity?: string }[];
   netAmount: number; vatAmount: number; vatRate?: number | null; vatIncluded: boolean;
   total: number;
   vatTotals?: { vatRate: number; vatAmount: number }[];
@@ -35,12 +36,13 @@ function Party({ title, party }: { title: string; party: InvoiceParty }) {
 export function InvoiceSheet({ invoice }: { invoice: InvoiceSheetData }) {
   const hasVat = invoice.vatRate != null || invoice.lines.some((line) => line.vatRate != null);
   const vatTotals = invoice.vatTotals?.length ? invoice.vatTotals : [{ vatRate: invoice.vatRate, vatAmount: invoice.vatAmount }];
+  const widths = invoice.showMaterials ? [5, 16, 17, 11, 9, 11, 8, 10, 13] : [7, 27, 12, 16, 10, 12, 16];
 
   return <article className="purchase-invoice-sheet" aria-label={invoice.title}>
     <header className="purchase-invoice-header">
       <div className="purchase-invoice-parties">
         <Party title={invoice.sellerLabel} party={invoice.seller} />
-        {invoice.buyer && <Party title="Alıcı" party={invoice.buyer} />}
+        {invoice.buyer && <Party title={invoice.buyerLabel ?? "Alıcı"} party={invoice.buyer} />}
       </div>
       <div className="purchase-invoice-heading">
         <h2>{invoice.title}</h2>
@@ -58,10 +60,11 @@ export function InvoiceSheet({ invoice }: { invoice: InvoiceSheetData }) {
     </header>
 
     <table className="purchase-invoice-lines" aria-label="Fatura kalemleri">
-      <colgroup><col style={{ width: "7%" }} /><col style={{ width: "27%" }} /><col style={{ width: "12%" }} />
-        <col style={{ width: "16%" }} /><col style={{ width: "10%" }} /><col style={{ width: "12%" }} /><col style={{ width: "16%" }} /></colgroup>
+      <colgroup>{widths.map((width, index) => <col key={index} style={{ width: `${width}%` }} />)}</colgroup>
       <thead><tr>
-        <th scope="col">Sıra No</th><th scope="col">{invoice.lineLabel}</th><th scope="col">Miktar</th>
+        <th scope="col">{invoice.showMaterials ? "No" : "Sıra No"}</th><th scope="col">{invoice.lineLabel}</th>
+        {invoice.showMaterials && <><th scope="col">Malzeme</th><th scope="col">Malzeme Miktarı</th></>}
+        <th scope="col">Miktar</th>
         <th scope="col">Birim Fiyat<br />(KDV Hariç)</th><th scope="col">KDV Oranı</th>
         <th scope="col">KDV Tutarı</th><th scope="col">{invoice.lineLabel} Tutarı</th>
       </tr></thead>
@@ -70,6 +73,8 @@ export function InvoiceSheet({ invoice }: { invoice: InvoiceSheetData }) {
           const rate = line.vatRate ?? invoice.vatRate;
           return <tr key={index}>
             <td>{index + 1}</td><td>{line.description}{line.detail && <small>{line.detail}</small>}</td>
+            {invoice.showMaterials && <><td className="purchase-invoice-material">{line.materialName}</td>
+              <td>{line.materialQuantity}</td></>}
             <td>{quantity.format(line.quantity)} {line.unit}</td>
             <td>{unitPrice.format(line.netAmount / line.quantity)}</td>
             <td>{rate == null ? "–" : `%${rate}`}</td>
@@ -77,7 +82,7 @@ export function InvoiceSheet({ invoice }: { invoice: InvoiceSheetData }) {
           </tr>;
         })}
         {Array.from({ length: Math.max(0, 13 - invoice.lines.length) }, (_, row) => <tr key={row} aria-hidden="true">
-          {Array.from({ length: 7 }, (_, column) => <td key={column} />)}
+          {widths.map((_, column) => <td key={column} />)}
         </tr>)}
       </tbody>
     </table>

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { validStockQuantity, type StockMaterial } from "./stock-material";
+import { useStockUnits } from "@/features/stock/stock-units";
 
 const money = new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY" });
 const quantity = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 3 });
@@ -29,6 +30,9 @@ export function StockMaterialPicker({ value, onChange, error }: {
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
+  const units = useStockUnits();
+  const usageUnits = units.data?.filter((unit) => unit.baseCode === value?.unit) ?? [];
+  const selectedUnit = usageUnits.find((unit) => unit.code === (value?.usageUnit ?? value?.unit));
   const stock = useQuery({
     queryKey: ["stock", "items", "sellable", query, page],
     enabled: open,
@@ -99,16 +103,30 @@ export function StockMaterialPicker({ value, onChange, error }: {
             <Button type="button" variant="ghost" onClick={() => onChange(null)}>Seçimi kaldır</Button>
           </div>
           <div className="space-y-2">
-            <Label htmlFor={id + "-quantity"}>Kullanılan miktar ({value.unit})</Label>
-            <Input id={id + "-quantity"} type="number" value={value.quantity} required
-              min={value.unit === "adet" || value.unit === "takım" ? 1 : 0.001}
-              step={value.unit === "adet" || value.unit === "takım" ? 1 : 0.001}
-              onChange={(event) => onChange({ ...value, quantity: event.currentTarget.value })} />
+            <Label htmlFor={id + "-quantity"}>Kullanılan miktar ({selectedUnit?.label ?? value.unit})</Label>
+            <div className="flex gap-2">
+              <Input id={id + "-quantity"} type="number" value={value.quantity} required
+                min={selectedUnit?.step} step={selectedUnit?.step} disabled={!selectedUnit}
+                onChange={(event) => onChange({ ...value, quantity: event.currentTarget.value })} />
+              {usageUnits.length > 1 && <select aria-label="Kullanım birimi"
+                className="rounded-md border border-input bg-background px-2 text-sm"
+                value={selectedUnit?.code ?? value.unit} onChange={(event) => {
+                  const next = usageUnits.find((unit) => unit.code === event.currentTarget.value);
+                  if (!next || !selectedUnit) return;
+                  const converted = Number(value.quantity) * selectedUnit.toBaseFactor / next.toBaseFactor;
+                  onChange({ ...value, usageUnit: next.code,
+                    quantity: value.quantity ? String(Number(converted.toFixed(3))) : "" });
+                }}>
+                {usageUnits.map((unit) => <option key={unit.code} value={unit.code}>{unit.label}</option>)}
+              </select>}
+            </div>
           </div>
-          <p className="text-sm">Birim satış fiyatı {money.format(value.unitPrice)}</p>
+          <p className="text-sm">Birim satış fiyatı {money.format(value.unitPrice)} / {value.unit}</p>
           <p className="text-sm font-medium">
-            Kullanılan malzeme maliyeti {validStockQuantity(value) ? money.format(Number(value.quantity) * value.unitPrice) : "—"}
+            Kullanılan malzeme maliyeti {selectedUnit && validStockQuantity(value, units.data)
+              ? money.format(Number(value.quantity) * selectedUnit.toBaseFactor * value.unitPrice) : "—"}
           </p>
+          {units.isError && <p role="alert" className="text-sm text-destructive">Stok birimleri yüklenemedi.</p>}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         </div>
       )}

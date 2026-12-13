@@ -34,6 +34,7 @@ import {
 import { PartsCatalogPicker } from "./parts-catalog-picker";
 import { StockMaterialPicker } from "./stock-material-picker";
 import { manualMaterialId, validStockQuantity, type StockMaterial } from "./stock-material";
+import { useStockUnits } from "@/features/stock/stock-units";
 import { subServiceSchema } from "../schemas/sub-service-schema";
 import type { ICreateSubServiceProps } from "../props/create-subservice-props";
 import type { SubServiceModel } from "../models/sub-service-model";
@@ -49,6 +50,7 @@ export function CreateSubServiceForm({
   const [open, setOpen] = useState(false);
   const [stockMaterial, setStockMaterial] = useState<StockMaterial | null>(null);
   const [stockError, setStockError] = useState<string>();
+  const units = useStockUnits();
 
   const form = useForm<z.infer<typeof subServiceSchema>>({
     resolver: zodResolver(subServiceSchema),
@@ -92,7 +94,7 @@ export function CreateSubServiceForm({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (stockMaterial && !validStockQuantity(stockMaterial)) {
+    if (stockMaterial && !validStockQuantity(stockMaterial, units.data)) {
       setStockError("Malzemenin birimine uygun bir miktar girin.");
       return;
     }
@@ -100,6 +102,7 @@ export function CreateSubServiceForm({
       ...form.getValues(),
       stockItemId: stockMaterial?.id ?? manualMaterialId,
       stockQuantity: stockMaterial ? Number(stockMaterial.quantity) : undefined,
+      stockUsageUnit: stockMaterial?.usageUnit,
     } as SubServiceModel);
   };
 
