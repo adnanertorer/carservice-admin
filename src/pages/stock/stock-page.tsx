@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 import { StockPurchaseDialog } from "./stock-purchase-dialog";
+import { useStockUnits } from "@/features/stock/stock-units";
 
 type Category = { id: string; name: string };
 type Item = {
@@ -32,7 +33,6 @@ type Item = {
 
 type StockPage = { items: Item[]; hasMore: boolean };
 const selectClass = "h-9 w-full rounded-md border border-input bg-background px-3 text-sm";
-const units = ["adet", "takım", "litre", "kg", "metre"];
 const money = new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY" });
 const quantityFormat = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 3 });
 
@@ -57,6 +57,7 @@ export function StockPage() {
   });
   const categoryList = categories.data ?? [];
   const filterCategory = categoryList.find((category) => category.id === filter);
+  const currentPurchaseItem = items.isError ? undefined : items.data?.items.find((item) => item.id === purchaseItem?.id);
 
   return (
     <section className="space-y-4 p-2 md:p-4">
@@ -155,7 +156,8 @@ export function StockPage() {
         </CardContent>
       </Card>
       {categoryEditor && <CategoryEditor category={categoryEditor === "new" ? null : categoryEditor} onClose={() => setCategoryEditor(null)} />}
-      {purchaseItem && <StockPurchaseDialog product={purchaseItem} onClose={() => setPurchaseItem(null)} />}
+      {purchaseItem && <StockPurchaseDialog product={currentPurchaseItem ?? purchaseItem} stockBalance={currentPurchaseItem?.quantity}
+        onClose={() => setPurchaseItem(null)} />}
       {itemEditor && <ItemEditor item={itemEditor === "new" ? null : itemEditor}
         categories={categoryList} initialCategory={filter} onClose={() => setItemEditor(null)} />}
     </section>
@@ -204,6 +206,7 @@ function ItemEditor({ item, categories, initialCategory, onClose }: {
   const queryClient = useQueryClient();
   const [unit, setUnit] = useState(item?.unit ?? "adet");
   const [isSellable, setIsSellable] = useState(item?.isSellable ?? false);
+  const units = useStockUnits();
   const save = useMutation({
     mutationFn: (payload: object) => item
       ? api.put("/stock/items/" + item.id, payload)
@@ -254,7 +257,8 @@ function ItemEditor({ item, categories, initialCategory, onClose }: {
               <Label htmlFor="stock-item-unit">Birim</Label>
               <select id="stock-item-unit" className={selectClass} value={unit} disabled={item !== null && (item.tracksPackages || item.quantity > 0)}
                 onChange={(event) => setUnit(event.currentTarget.value)}>
-                {units.map((entry) => <option key={entry} value={entry}>{entry}</option>)}
+                {units.data?.filter((entry) => entry.code === entry.baseCode)
+                  .map((entry) => <option key={entry.code} value={entry.code}>{entry.label}</option>)}
               </select>
             </div>
           </div>
@@ -263,7 +267,8 @@ function ItemEditor({ item, categories, initialCategory, onClose }: {
             Satış yapılabilir
           </label>
           {save.isError && <p role="alert" className="text-sm text-destructive">{getApiErrorMessage(save.error, "Malzeme kaydedilemedi.")}</p>}
-          <DialogFooter><Button type="submit" disabled={save.isPending}>
+          {units.isError && <p role="alert" className="text-sm text-destructive">Stok birimleri yüklenemedi.</p>}
+          <DialogFooter><Button type="submit" disabled={save.isPending || !units.data}>
             {save.isPending ? "Kaydediliyor…" : "Kaydet"}
           </Button></DialogFooter>
         </form>

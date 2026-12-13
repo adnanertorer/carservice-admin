@@ -7,9 +7,13 @@ import type { InvoiceParty } from "@/components/invoice-sheet";
 type ServiceInvoice = {
   number: string; date: string; vehiclePlate?: string; seller: InvoiceParty; buyer: InvoiceParty;
   vatRate?: number | null; vatIncluded: boolean; netAmount: number; vatAmount: number; total: number;
-  lines: { description: string; netAmount: number; vatAmount: number; vatRate?: number | null }[];
+  lines: { description: string; netAmount: number; vatAmount: number; vatRate?: number | null;
+    material?: { name: string; brand?: string; quantity?: number; unit?: string } | null }[];
   vatTotals?: { vatRate: number; vatAmount: number }[];
 };
+
+const quantity = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 3 });
+const unitLabels: Record<string, string> = { cl: "cL", ml: "mL", litre: "L" };
 
 export function ServiceInvoiceDialog({ serviceId, onClose }: { serviceId: string; onClose: () => void }) {
   const invoice = useQuery({
@@ -28,9 +32,19 @@ export function ServiceInvoiceDialog({ serviceId, onClose }: { serviceId: string
       {invoice.isError && <p role="alert" className="text-sm text-destructive">{getApiErrorMessage(invoice.error, "Fatura yüklenemedi.")}</p>}
       {document && <InvoicePreview onClose={onClose} invoice={{
         ...document, title: "Satış / Hizmet Faturası", note: "Uygulama içi hizmet belgesi",
-        sellerLabel: "Satıcı", lineLabel: "Hizmet",
+        sellerLabel: "Satıcı", lineLabel: "Hizmet", showMaterials: true,
         details: document.vehiclePlate ? [{ label: "Araç Plakası", value: document.vehiclePlate }] : [],
-        lines: document.lines.map((line) => ({ ...line, quantity: 1, unit: "hizmet" })),
+        lines: document.lines.map((line) => {
+          const material = line.material;
+          const brand = material?.brand?.trim();
+          const name = material?.name;
+          const unit = material?.unit ?? "";
+          return { ...line, quantity: 1, unit: "hizmet",
+            materialName: brand && name && !name.toLocaleLowerCase("tr").includes(brand.toLocaleLowerCase("tr"))
+              ? `${brand} ${name}` : name,
+            materialQuantity: material?.quantity == null ? undefined
+              : `${quantity.format(material.quantity)} ${unitLabels[unit] ?? unit}`.trim() };
+        }),
       }} />}
     </DialogContent>
   </Dialog>;
