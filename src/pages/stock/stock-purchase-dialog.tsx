@@ -30,7 +30,10 @@ const date = new Intl.DateTimeFormat("tr-TR", { dateStyle: "medium", timeZone: "
 const selectClass = "h-9 w-full rounded-md border border-input bg-background px-3 text-sm";
 const businessDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Istanbul" });
 
-function packagingDescription(boxes: number, litres: number, boxesPerCarton?: number | null) {
+function packagingDescription(unit: string, boxes: number, litres: number, boxesPerCarton?: number | null) {
+  if (unit === "adet" && boxesPerCarton)
+    return `${boxes / boxesPerCarton} koli × ${boxesPerCarton} adet`;
+
   return boxesPerCarton
     ? `${boxes / boxesPerCarton} koli × ${boxesPerCarton} kutu × ${qty.format(litres)} L`
     : `${boxes} kutu × ${qty.format(litres)} L`;
@@ -71,6 +74,7 @@ export function StockPurchaseDialog({ product, stockBalance, onClose }: {
   const client = useQueryClient();
   const [id] = useState(requestId);
   const isPack = product.unit === "litre";
+  const supportsCartons = isPack || product.unit === "adet";
   const units = useStockUnits();
   const unit = units.data?.find((entry) => entry.code === product.unit);
   const hasOpeningStock = !product.tracksPackages && product.quantity > 0;
@@ -87,7 +91,9 @@ export function StockPurchaseDialog({ product, stockBalance, onClose }: {
   const [returnPurchaseId, setReturnPurchaseId] = useState<string>();
   const url = "/stock/items/" + product.id + "/purchases";
   const historyKey = ["stock", "purchases", product.id];
-  const packageCount = Number(count) * (carton ? Number(boxesPerCarton) : 1);
+  const priceCount = isPack || carton ? count : "1";
+  const packageAmount = carton && !isPack ? "1" : amount;
+  const packageCount = Number(priceCount) * (carton ? Number(boxesPerCarton) : 1);
   const tooManyBoxes = packageCount > 1_000_000;
   const suppliers = useQuery({
     queryKey: ["stock", "suppliers"],
@@ -103,7 +109,7 @@ export function StockPurchaseDialog({ product, stockBalance, onClose }: {
   });
   const returnPurchase = history.data?.find((entry) => entry.id === returnPurchaseId);
   const save = useMutation({
-    mutationFn: (data: FormData) => api.post(url, { requestId: id, supplierId, packageLitres: amount,
+    mutationFn: (data: FormData) => api.post(url, { requestId: id, supplierId, packageLitres: packageAmount,
       packageCount, boxesPerCarton: carton ? Number(boxesPerCarton) : null, packagePrice: price,
       cashAccountId: data.get("cashAccountId") || "00000000-0000-0000-0000-000000000000",
       description: data.get("description"), invoiceDate: data.get("invoiceDate"),
@@ -122,7 +128,7 @@ export function StockPurchaseDialog({ product, stockBalance, onClose }: {
     },
   });
   const hasPayment = Number(price) > 0;
-  const amounts = purchaseAmounts(price, count, vatRate, Boolean(vatRate) && vatIncluded);
+  const amounts = purchaseAmounts(price, priceCount, vatRate, Boolean(vatRate) && vatIncluded);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -156,27 +162,27 @@ export function StockPurchaseDialog({ product, stockBalance, onClose }: {
               </select>
               {suppliers.data?.length === 0 && <Link to="/suppliers" className="text-sm underline">Tedarikçi ekle</Link>}
             </div>
-            {isPack && <div className="space-y-2">
+            {supportsCartons && <div className="space-y-2">
               <Label htmlFor="receipt-packaging">Alım ambalajı</Label>
               <select id="receipt-packaging" className={selectClass} value={carton ? "carton" : "box"}
                 onChange={(event) => setCarton(event.currentTarget.value === "carton")}>
-                <option value="box">Kutu</option><option value="carton">Koli</option>
+                <option value="box">{isPack ? "Kutu" : "Adet"}</option><option value="carton">Koli</option>
               </select>
             </div>}
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-2">
+              {(isPack || !carton) && <div className="space-y-2">
                 <Label htmlFor="receipt-volume">{isPack ? "Kutu hacmi (L)" : "Alınan miktar (" + product.unit + ")"}</Label>
                 <Input id="receipt-volume" type="number" min={unit?.step} step={unit?.step}
                   required value={amount} onChange={(event) => setAmount(event.currentTarget.value)} />
-              </div>
-              {isPack && <div className="space-y-2"><Label htmlFor="receipt-count">{carton ? "Koli adedi" : "Kutu adedi"}</Label>
+              </div>}
+              {(isPack || carton) && <div className="space-y-2"><Label htmlFor="receipt-count">{carton ? "Koli adedi" : "Kutu adedi"}</Label>
                 <Input id="receipt-count" type="number" min={1} max={1_000_000} step={1} required value={count}
                   onChange={(event) => setCount(event.currentTarget.value)} /></div>}
-              {carton && <div className="space-y-2"><Label htmlFor="receipt-boxes">Koli başına kutu adedi</Label>
+              {carton && <div className="space-y-2"><Label htmlFor="receipt-boxes">{isPack ? "Koli başına kutu adedi" : "Koli başına ürün adedi"}</Label>
                 <Input id="receipt-boxes" type="number" min={1} max={1_000_000} step={1} required value={boxesPerCarton}
                   onChange={(event) => setBoxesPerCarton(event.currentTarget.value)} /></div>}
               <div className="space-y-2"><Label htmlFor="receipt-price">
-                {isPack ? (carton ? "Koli başına alış fiyatı (₺)" : "Kutu başına alış fiyatı (₺)") : "Alış tutarı (₺)"}</Label>
+                {carton ? "Koli başına alış fiyatı (₺)" : isPack ? "Kutu başına alış fiyatı (₺)" : "Alış tutarı (₺)"}</Label>
                 <Input id="receipt-price" type="number" min={0} step={0.01} required value={price}
                   onChange={(event) => setPrice(event.currentTarget.value)} /></div>
               {product.isSellable && <div className="space-y-2">
@@ -243,8 +249,8 @@ export function StockPurchaseDialog({ product, stockBalance, onClose }: {
                 <Input id="supplier-invoice-number" name="supplierInvoiceNumber" maxLength={100} />
               </div>
             </div>
-            <p className="text-sm">Stoğa eklenecek {qty.format(Number(amount) * packageCount)} {product.unit}</p>
-            {tooManyBoxes && <p role="alert" className="text-sm text-destructive">Toplam kutu adedi 1.000.000’u aşamaz.</p>}
+            <p className="text-sm">Stoğa eklenecek {qty.format(Number(packageAmount) * packageCount)} {product.unit}</p>
+            {tooManyBoxes && <p role="alert" className="text-sm text-destructive">Toplam {isPack ? "kutu" : "ürün"} adedi 1.000.000’u aşamaz.</p>}
             {amounts && <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-sm">
               {vatRate && <>
                 <dt>KDV matrahı</dt><dd>{formatCents(amounts.net)}</dd>
@@ -268,8 +274,8 @@ export function StockPurchaseDialog({ product, stockBalance, onClose }: {
             {history.data?.filter((entry) => !entry.openingBalance).map((entry) => (
               <li key={entry.id} className="py-2 text-sm">
                 <p>{date.format(new Date(entry.receivedAt))} · {entry.supplierName ?? "—"} · {qty.format(entry.packageLitres * entry.packageCount)} {entry.unit}</p>
-                {entry.unit === "litre" && <p className="text-muted-foreground">
-                  {packagingDescription(entry.packageCount, entry.packageLitres, entry.boxesPerCarton)} · {money.format(entry.packagePrice)} / {entry.boxesPerCarton ? "koli" : "kutu"}
+                {(entry.unit === "litre" || entry.boxesPerCarton) && <p className="text-muted-foreground">
+                  {packagingDescription(entry.unit, entry.packageCount, entry.packageLitres, entry.boxesPerCarton)} · {money.format(entry.packagePrice)} / {entry.boxesPerCarton ? "koli" : "kutu"}
                 </p>}
                 <p className="text-muted-foreground">
                   {entry.paidAmount == null ? "Kasa kaydı yok" : money.format(entry.paidAmount) + " ödendi"}
@@ -349,7 +355,7 @@ function PurchaseInvoice({ purchaseId, onClose }: { purchaseId: string; onClose:
     seller: document.supplier ?? { name: document.supplierName }, sellerLabel: "Tedarikçi", lineLabel: "Malzeme",
     details: document.supplierInvoiceNumber ? [{ label: "Tedarikçi Fatura No", value: document.supplierInvoiceNumber }] : [],
     lines: [{ ...document, description: document.itemName,
-      detail: document.unit === "litre"
-        ? packagingDescription(document.packageCount, document.packageQuantity, document.boxesPerCarton) : undefined }],
+      detail: document.unit === "litre" || document.boxesPerCarton
+        ? packagingDescription(document.unit, document.packageCount, document.packageQuantity, document.boxesPerCarton) : undefined }],
   }} />;
 }

@@ -11,10 +11,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 
 type AccountType = 1 | 2;
 type Account = { id: string; name: string; type: AccountType; balance: number; openingBalance: number | null; hasMovements: boolean };
-type Movement = { id: string; accountName: string; amount: number; description: string; occurredAt: string; isOpeningBalance: boolean; kind: 0 | 1 | 2 };
+type Movement = { id: string; accountName: string; amount: number; description: string; occurredAt: string; isOpeningBalance: boolean; kind: 0 | 1 | 2 | 3 };
 type ReportRow = {
   cashAccountId: string; accountName: string; type: AccountType; openingBalance: number;
-  openingEntry: number; deposits: number; serviceIncome: number; expenses: number; closingBalance: number; entryCount: number;
+  openingEntry: number; deposits: number; serviceIncome: number; supplierRefunds: number; expenses: number; closingBalance: number; entryCount: number;
 };
 type Statement = { accounts: ReportRow[]; entries: Movement[]; hasMore: boolean };
 type Filters = { accountId: string; from: string; to: string };
@@ -38,9 +38,10 @@ function downloadReport(rows: ReportRow[], filters: Filters) {
   };
   const data = [
     ["Kasa", "Kasa tipi", "Başlangıç tarihi", "Bitiş tarihi", "Önceki dönemden devreden (TL)", "Açılış kaydı (TL)",
-      "Para girişi (TL)", "Servis tahsilatı (TL)", "Stok gideri (TL)", "Kapanış bakiyesi (TL)", "Hareket sayısı"],
+      "Para girişi (TL)", "Servis tahsilatı (TL)", "Tedarikçi iade tahsilatı (TL)", "Stok gideri (TL)", "Kapanış bakiyesi (TL)", "Hareket sayısı"],
     ...rows.map((row) => [row.accountName, typeName(row.type), filters.from, filters.to,
-      amount(row.openingBalance), amount(row.openingEntry), amount(row.deposits), amount(row.serviceIncome), amount(row.expenses), amount(row.closingBalance), row.entryCount]),
+      amount(row.openingBalance), amount(row.openingEntry), amount(row.deposits), amount(row.serviceIncome),
+      amount(row.supplierRefunds), amount(row.expenses), amount(row.closingBalance), row.entryCount]),
   ].map((row) => row.map(cell).join(";")).join("\r\n");
 
   const url = URL.createObjectURL(new Blob(["\uFEFF", data], { type: "text/csv;charset=utf-8;" }));
@@ -167,6 +168,7 @@ export function CashAccountPage() {
                     <TableHead className="text-right">Açılış kaydı</TableHead>
                     <TableHead className="text-right">Para girişi</TableHead>
                     <TableHead className="text-right">Servis tahsilatı</TableHead>
+                    <TableHead className="text-right">Tedarikçi iade tahsilatı</TableHead>
                     <TableHead className="text-right">Stok gideri</TableHead>
                     <TableHead className="text-right">Kapanış bakiyesi</TableHead>
                     <TableHead className="text-right">Hareket sayısı</TableHead>
@@ -178,6 +180,7 @@ export function CashAccountPage() {
                       <TableCell className="text-right whitespace-nowrap tabular-nums">{currency.format(row.openingEntry)}</TableCell>
                       <TableCell className="text-right whitespace-nowrap tabular-nums">{currency.format(row.deposits)}</TableCell>
                       <TableCell className="text-right whitespace-nowrap tabular-nums">{currency.format(row.serviceIncome)}</TableCell>
+                      <TableCell className="text-right whitespace-nowrap tabular-nums">{currency.format(row.supplierRefunds)}</TableCell>
                       <TableCell className="text-right whitespace-nowrap tabular-nums">{currency.format(row.expenses)}</TableCell>
                       <TableCell className="text-right whitespace-nowrap tabular-nums">{currency.format(row.closingBalance)}</TableCell>
                       <TableCell className="text-right tabular-nums">{row.entryCount}</TableCell>
@@ -199,7 +202,7 @@ export function CashAccountPage() {
                         {statement.data.entries.map((entry) => <TableRow key={entry.id}>
                           <TableCell className="whitespace-nowrap">{dateTime.format(new Date(entry.occurredAt))}</TableCell>
                           <TableCell>{entry.accountName}</TableCell>
-                          <TableCell>{entry.isOpeningBalance ? "Açılış bakiyesi" : entry.kind === 1 ? "Stok alımı" : entry.kind === 2 ? "Servis tahsilatı" : "Para girişi"}</TableCell>
+                          <TableCell>{entry.isOpeningBalance ? "Açılış bakiyesi" : ["Para girişi", "Stok alımı", "Servis tahsilatı", "Tedarikçi iade tahsilatı"][entry.kind]}</TableCell>
                           <TableCell className="min-w-40 whitespace-normal break-words">{entry.description}</TableCell>
                           <TableCell className="text-right whitespace-nowrap tabular-nums">{currency.format(entry.kind === 1 ? -entry.amount : entry.amount)}</TableCell>
                         </TableRow>)}

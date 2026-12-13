@@ -181,7 +181,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             >
               <a href="#">
                 <IconCar className="!size-5" />
-                <span className="text-base font-semibold">Car Service</span>
+                <span className="text-base font-semibold">Almula Araç Bakım/Servis</span>
               </a>
             </SidebarMenuButton>
           </SidebarMenuItem>

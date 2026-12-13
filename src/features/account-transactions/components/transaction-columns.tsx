@@ -1,5 +1,6 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import type { AccountTransactionModel } from "../models/account-transaction-model";
+import { getTransactionType } from "@/core/enums/carServiceEnum";
 
 export const TransactionColumns = (
 ): ColumnDef<AccountTransactionModel>[] => [
@@ -28,21 +29,13 @@ export const TransactionColumns = (
     accessorKey: "transactionType",
     header: "Hareket Türü",
     cell: ({ row }) => {
-      const status = row.original.transactionType;
-      return (
-        <div className="capitalize">
-          {status == 0
-            ? "İşlem Ücreti"
-            : status == 1
-            ? "Tahsilat"
-            : status == 2
-            ? "Gider"
-            : status == 3
-            ? "Düzeltme"
-            : null}
-        </div>
-      );
+      return row.original.transactionType === 1 ? "Tahsilat" : getTransactionType(row.original.transactionType).label;
     },
+  },
+  {
+    accessorKey: "referenceNumber",
+    header: "Referans İşlem No",
+    cell: ({ row }) => <span className="break-all">{row.original.referenceNumber ?? "—"}</span>,
   },
   {
     accessorKey: "description",

@@ -32,6 +32,7 @@ import { useEffect, useState } from "react";
 import type { CustomerBasicInfoModel } from "@/features/customers/models/customer-basic-info-model";
 import api from "@/core/api/axios";
 import type { ISingleResponse } from "@/core/api/responses/ISingleResponse";
+import { useQuery } from "@tanstack/react-query";
 
 const filterFormSchema = z.object({
   customerId: z.string().optional(),
@@ -59,6 +60,10 @@ export function FilterForm({ onFilter, className }: FilterFormProps) {
   const [startDateOpen, setStartDateOpen] = useState(false);
   const [endDateOpen, setEndDateOpen] = useState(false);
   const [customers, setCustomers] = useState<CustomerBasicInfoModel[]>(data);
+  const suppliers = useQuery({
+    queryKey: ["stock", "suppliers"],
+    queryFn: async ({ signal }) => (await api.get<{ id: string; name: string }[]>("/stock/suppliers", { signal })).data,
+  });
 
   useEffect(() => {
     const fetchCustomers = async () => {
@@ -138,8 +143,12 @@ export function FilterForm({ onFilter, className }: FilterFormProps) {
                           {val.fullName}
                         </SelectItem>
                       ))}
+                      {suppliers.data?.map((supplier) => (
+                        <SelectItem key={supplier.id} value={supplier.id}>{supplier.name} · Tedarikçi</SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
+                  {suppliers.isError && <p role="alert" className="text-xs text-destructive">Tedarikçi hesapları yüklenemedi.</p>}
                   <FormMessage />
                 </FormItem>
               )}

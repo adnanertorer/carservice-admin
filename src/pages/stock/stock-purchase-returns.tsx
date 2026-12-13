@@ -9,7 +9,8 @@ import { InvoicePreview } from "@/components/invoice-preview";
 import type { InvoiceParty } from "@/components/invoice-sheet";
 import { useStockUnits } from "@/features/stock/stock-units";
 
-type ReturnRecord = { id: string; quantity: number; invoiceDate: string; netAmount: number; vatAmount: number; note?: string };
+type ReturnRecord = { id: string; quantity: number; invoiceDate: string; netAmount: number; vatAmount: number; note?: string; refunded: boolean };
+type Account = { id: string; name: string };
 type ReturnInvoice = {
   number: string;
   return: ReturnRecord;
@@ -27,6 +28,7 @@ export function StockPurchaseReturns({ purchase, createRequestId, historyKey, on
 }) {
   const [invoiceId, setInvoiceId] = useState<string>();
   const [editing, setEditing] = useState(false);
+  const [refundId, setRefundId] = useState<string>();
   const url = `/stock/purchases/${purchase.id}/returns`;
   const returns = useQuery({
     queryKey: ["stock", "returns", purchase.id],
@@ -50,8 +52,17 @@ export function StockPurchaseReturns({ purchase, createRequestId, historyKey, on
       {returns.data?.length === 0 && <p className="text-sm text-muted-foreground">Bu alım için iade kaydı yok.</p>}
       <ul className="divide-y">
         {returns.data?.map((entry) => <li key={entry.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-          <span>{date.format(new Date(entry.invoiceDate))} · {qty.format(entry.quantity)} {purchase.unit} · {money.format(entry.netAmount + entry.vatAmount)}</span>
-          <Button type="button" variant="outline" size="sm" onClick={() => setInvoiceId(entry.id)}>Faturayı görüntüle</Button>
+          <div>
+            <p>{date.format(new Date(entry.invoiceDate))} · {qty.format(entry.quantity)} {purchase.unit} · {money.format(entry.netAmount + entry.vatAmount)}</p>
+            {entry.refunded && <p className="text-muted-foreground">Para iadesi kasaya işlendi</p>}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setInvoiceId(entry.id)}>Faturayı görüntüle</Button>
+            {!entry.refunded && entry.netAmount + entry.vatAmount > 0 &&
+              <Button type="button" variant="outline" size="sm" onClick={() => setRefundId(entry.id)}>Para iadesini kasaya işle</Button>}
+          </div>
+          {refundId === entry.id && <RefundEditor createRequestId={createRequestId} purchaseId={purchase.id}
+            url={`${url}/${entry.id}/refund`} onClose={() => setRefundId(undefined)} />}
         </li>)}
       </ul>
     </div>
@@ -67,13 +78,15 @@ function ReturnEditor({ purchase, url, createRequestId, historyKey, onCancel, on
   const step = units.data?.find((unit) => unit.code === purchase.unit)?.step;
   const queryClient = useQueryClient();
   const save = useMutation({
-    mutationFn: (form: FormData) => api.post(url, { requestId, quantity: form.get("quantity"), note: form.get("note") }),
+    mutationFn: (form: FormData) => api.post(url, { requestId, quantity: form.get("quantity"), note: form.get("note"),
+      refundCashAccountId: form.get("refundAccountId") || null }),
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: historyKey }),
         queryClient.invalidateQueries({ queryKey: ["stock", "items"] }),
         queryClient.invalidateQueries({ queryKey: ["stock", "returns", purchase.id] }),
         queryClient.invalidateQueries({ queryKey: ["stock", "activity"] }),
+        queryClient.invalidateQueries({ queryKey: ["cash-accounts"] }),
       ]);
       onSaved(requestId);
     },
@@ -94,12 +107,58 @@ function ReturnEditor({ purchase, url, createRequestId, historyKey, onCancel, on
         <Label htmlFor="stock-return-note">İade açıklaması</Label>
         <Input id="stock-return-note" name="note" maxLength={250} />
       </div>
+      <RefundAccountPicker id="stock-return-refund-account" deferred />
       {save.isError && <p role="alert" className="text-sm text-destructive">{getApiErrorMessage(save.error, "İade kaydedilemedi.")}</p>}
       {units.isError && <p role="alert" className="text-sm text-destructive">Stok birimleri yüklenemedi.</p>}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onCancel}>Vazgeç</Button>
         <Button type="submit" disabled={!step || purchase.remainingLitres <= 0}>{save.isPending ? "Kaydediliyor…" : "İadeyi kaydet"}</Button>
       </DialogFooter>
+    </fieldset>
+  </form>;
+}
+
+function RefundAccountPicker({ id, deferred = false }: { id: string; deferred?: boolean }) {
+  const accounts = useQuery({
+    queryKey: ["cash-accounts", "accounts"],
+    queryFn: async ({ signal }) => (await api.get<Account[]>("/cash/accounts", { signal })).data,
+  });
+  return <div className="space-y-2">
+    <Label htmlFor={id}>Para iadesinin alındığı kasa</Label>
+    <select id={id} name="refundAccountId" required={!deferred} className="h-9 w-full rounded-md border border-input bg-background px-3">
+      <option value="">{deferred ? "Cari hesaba işle" : "Kasa seçin"}</option>
+      {accounts.data?.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
+    </select>
+    {accounts.isError && <p role="alert" className="text-sm text-destructive">Kasalar yüklenemedi.</p>}
+  </div>;
+}
+
+function RefundEditor({ url, purchaseId, createRequestId, onClose }: {
+  url: string; purchaseId: string; createRequestId: () => string; onClose: () => void;
+}) {
+  const [requestId] = useState(createRequestId);
+  const client = useQueryClient();
+  const refund = useMutation({
+    mutationFn: (form: FormData) => api.post(url, { requestId, cashAccountId: form.get("refundAccountId") }),
+    onSuccess: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["stock", "returns", purchaseId] }),
+        client.invalidateQueries({ queryKey: ["cash-accounts"] }),
+      ]);
+      onClose();
+    },
+  });
+  return <form className="w-full rounded-md border p-2" onSubmit={(event) => {
+    event.preventDefault();
+    if (!refund.isPending) refund.mutate(new FormData(event.currentTarget));
+  }}>
+    <fieldset disabled={refund.isPending} className="space-y-2">
+      <RefundAccountPicker id="record-refund-account" />
+      {refund.isError && <p role="alert" className="text-sm text-destructive">{getApiErrorMessage(refund.error, "Para iadesi kaydedilemedi.")}</p>}
+      <div className="flex gap-2">
+        <Button type="button" variant="outline" onClick={onClose}>Vazgeç</Button>
+        <Button type="submit">Kasa girişini kaydet</Button>
+      </div>
     </fieldset>
   </form>;
 }

@@ -11,4 +11,5 @@ export type AccountTransactionModel = {
   ownerName: string;
   transactionDate: Date;
   description?: string;
+  referenceNumber?: string | null;
 };
